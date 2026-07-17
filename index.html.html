@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Peluqueria - Registro y Panel</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;500;600&family=Work+Sans:wght@400;500;600;700&display=swap');
+
+:root{
+  --paper: #E9E6DC;
+  --paper-dark: #DBD7C9;
+  --ink: #262019;
+  --ink-soft: #6B6255;
+  --stamp: #A9333F;
+  --stamp-dark: #832531;
+  --brass: #9C7B3D;
+  --line: rgba(38,32,25,0.2);
+  --font-display: 'Bebas Neue', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+  --font-sans: 'Work Sans', sans-serif;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+body{
+  margin:0; min-height:100vh; background: var(--paper);
+  background-image: repeating-linear-gradient(0deg, transparent, transparent 27px, rgba(38,32,25,0.035) 28px);
+  font-family: var(--font-sans); color: var(--ink); padding-bottom: 40px;
+}
+.topbar{
+  position: sticky; top:0; z-index:20; background: var(--ink); color: var(--paper);
+  padding: 14px 18px 12px; display:flex; align-items:center; justify-content:space-between;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.25);
+}
+.topbar h1{font-family: var(--font-display); font-size: 24px; letter-spacing: 1px; margin:0; font-weight:400;}
+.nav-tabs{display:flex; gap:6px; align-items:center;}
+.nav-tabs button{
+  font-family: var(--font-mono); font-size:11px; letter-spacing:1px; text-transform:uppercase;
+  background: transparent; color: var(--paper); border: 1px solid var(--paper); border-radius:999px;
+  padding: 6px 12px; cursor:pointer; opacity:0.6;
+}
+.nav-tabs button.active{background: var(--paper); color: var(--ink); opacity:1;}
+.nav-tabs .exit{opacity:0.85; border-color: var(--paper); color: var(--paper);}
+.wrap{max-width: 520px; margin: 0 auto; padding: 18px 16px 0;}
+.step-label{font-family: var(--font-mono); font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--ink-soft); margin: 18px 2px 10px;}
+.grid{display:grid; grid-template-columns: 1fr 1fr; gap: 10px;}
+.grid.single{grid-template-columns: 1fr;}
+.opt-btn{
+  font-family: var(--font-sans); font-weight:600; font-size: 16px; padding: 18px 14px; border-radius: 10px;
+  border: 1.5px solid var(--ink); background: var(--paper-dark); color: var(--ink); cursor:pointer; text-align:left;
+  transition: transform .12s ease, background .12s ease;
+}
+.opt-btn:active{transform: scale(0.97); background: var(--ink); color: var(--paper);}
+.opt-btn.cat{display:flex; flex-direction:column; gap:3px;}
+.opt-btn.cat .n{font-size:16px;}
+.opt-btn.cat .c{font-family:var(--font-mono); font-size:11px; color:var(--ink-soft);}
+.opt-btn.length{display:flex; justify-content:space-between; align-items:baseline; border-color: var(--brass);}
+.opt-btn.length .price{font-family: var(--font-mono); font-weight:600; font-size:17px; color: var(--stamp-dark);}
+.opt-btn.length:active{background: var(--brass); border-color: var(--brass);}
+.back-link{font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); background:none; border:none; cursor:pointer; padding: 4px 2px 0; text-decoration: underline;}
+.tickets-head{display:flex; justify-content:space-between; align-items:flex-end; margin-top: 30px; padding: 0 2px;}
+.tickets-head h2{font-family: var(--font-display); font-size:22px; font-weight:400; letter-spacing:0.5px; margin:0;}
+.tickets-head .today-total{font-family: var(--font-mono); font-size:14px; text-align:right; color: var(--ink-soft);}
+.tickets-head .today-total b{color: var(--stamp-dark); font-size:16px;}
+.roll{margin-top: 10px; display:flex; flex-direction:column; gap:14px;}
+.ticket{
+  position:relative; background: #fff; border: 1px solid var(--line); border-radius: 3px 3px 0 0;
+  padding: 14px 14px 20px; box-shadow: 0 3px 8px rgba(38,32,25,0.12); animation: drop .28s ease;
+}
+@keyframes drop{ from{opacity:0; transform: translateY(-14px) scale(0.98);} to{opacity:1; transform: translateY(0) scale(1);} }
+.ticket::after{
+  content:""; position:absolute; left:0; right:0; bottom:-9px; height:14px;
+  background: linear-gradient(135deg, #fff 50%, transparent 50%) 0 0, linear-gradient(-135deg, #fff 50%, transparent 50%) 0 0;
+  background-size: 14px 14px; background-repeat: repeat-x;
+}
+.t-row1{display:flex; justify-content:space-between; align-items:baseline; font-family: var(--font-mono);}
+.t-service{font-size:14px; font-weight:600;}
+.t-price{font-size:16px; font-weight:600; color: var(--stamp-dark);}
+.t-row2{display:flex; justify-content:space-between; margin-top:4px; font-family: var(--font-mono); font-size:11px; color: var(--ink-soft);}
+.t-del{position:absolute; top:8px; right:8px; font-family: var(--font-mono); font-size:10px; background:none; border:none; color: var(--ink-soft); cursor:pointer; text-decoration:underline; padding:4px;}
+.empty{font-family: var(--font-mono); font-size:13px; color: var(--ink-soft); text-align:center; padding: 30px 10px; border: 1px dashed var(--line); border-radius: 8px; margin-top:10px;}
+.footer-note{text-align:center; font-family:var(--font-mono); font-size:10px; color: var(--ink-soft); opacity:0.7; margin-top: 30px; padding: 0 20px;}
+
+.section-title{font-family: var(--font-mono); font-size:11px; letter-spacing:2px; text-transform: uppercase; color: var(--ink-soft); margin: 26px 2px 10px; display:flex; align-items:center; gap:8px;}
+.section-title::after{content:""; flex:1; height:1px; background: var(--line);}
+.kpi-row{display:grid; grid-template-columns: repeat(3, 1fr); gap:12px;}
+@media (max-width: 480px){ .kpi-row{grid-template-columns: 1fr;} }
+.stamp-card{background: #fff; border: 1.5px solid var(--ink); border-radius: 8px; padding: 16px 16px 14px; position:relative; overflow:hidden;}
+.stamp-card .label{font-family: var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:1.5px; color: var(--ink-soft);}
+.stamp-card .amount{font-family: var(--font-display); font-size:38px; color: var(--stamp-dark); line-height:1; margin: 6px 0 2px;}
+.stamp-card .count{font-family: var(--font-mono); font-size:13px; color: var(--ink-soft);}
+.stamp-card .badge{position:absolute; top:12px; right:12px; font-family: var(--font-mono); font-size:9px; letter-spacing:1px; border: 1px solid var(--brass); color: var(--brass); border-radius:999px; padding:2px 8px; transform: rotate(4deg);}
+.top-services{display:flex; flex-direction:column; gap:8px;}
+.top-service-row{display:flex; align-items:center; gap:10px; background:#fff; border:1px solid var(--line); border-radius:6px; padding:10px 12px;}
+.top-service-row .rank{font-family:var(--font-display); font-size:20px; color: var(--brass); width:26px;}
+.top-service-row .name{flex:1; font-weight:600; font-size:14px;}
+.top-service-row .bar-wrap{width:100%; height:6px; background: var(--paper-dark); border-radius: 4px; margin-top:5px; overflow:hidden;}
+.top-service-row .bar{height:100%; background: var(--stamp); border-radius:4px;}
+.top-service-row .count{font-family: var(--font-mono); font-size:12px; color: var(--ink-soft); white-space:nowrap;}
+.stylist-table{background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden;}
+.stylist-row{display:flex; justify-content:space-between; align-items:center; padding: 12px 14px; border-bottom:1px solid var(--line); font-family: var(--font-mono); font-size:13px;}
+.stylist-row:last-child{border-bottom:none;}
+.stylist-row .name{font-family: var(--font-sans); font-weight:600; font-size:14px;}
+.stylist-row .metrics b{color: var(--stamp-dark); font-family: var(--font-mono);}
+.period-note{font-family: var(--font-mono); font-size:11px; color: var(--ink-soft); text-align:center; margin-top:30px; opacity:0.8;}
+.refresh{font-family: var(--font-mono); font-size:12px; background: var(--paper); color: var(--ink); border:none; border-radius: 999px; padding: 6px 12px; cursor:pointer;}
+.live-dot{display:inline-flex; align-items:center; gap:5px; font-family: var(--font-mono); font-size:10px; color: var(--ink-soft);}
+.live-dot span{width:6px; height:6px; border-radius:50%; background:#3a9d5d; display:inline-block; animation: pulse 1.6s infinite;}
+@keyframes pulse{0%{opacity:1;} 50%{opacity:0.3;} 100%{opacity:1;}}
+
+.role-wrap{max-width: 420px; margin: 60px auto 0; padding: 0 20px;}
+.role-title{font-family: var(--font-display); font-size: 34px; text-align:center; margin-bottom: 6px;}
+.role-sub{font-family: var(--font-mono); font-size:12px; color: var(--ink-soft); text-align:center; margin-bottom: 26px;}
+.role-btn{
+  display:block; width:100%; font-family: var(--font-sans); font-weight:700; font-size:16px;
+  padding: 18px; margin-bottom: 12px; border-radius: 10px; border: 1.5px solid var(--ink);
+  background: #fff; color: var(--ink); cursor:pointer; text-align:left;
+}
+.role-btn .sub{display:block; font-family: var(--font-mono); font-size:11px; font-weight:400; color: var(--ink-soft); margin-top:3px;}
+.role-btn:active{background: var(--ink); color: var(--paper);}
+.pin-box{background:#fff; border: 1.5px solid var(--ink); border-radius:10px; padding: 20px;}
+.pin-box input{
+  width:100%; font-family: var(--font-mono); font-size:22px; letter-spacing:6px; text-align:center;
+  padding: 12px; border-radius:8px; border:1.5px solid var(--line); margin: 12px 0;
+}
+.pin-box button{
+  width:100%; font-family: var(--font-sans); font-weight:700; font-size:15px; padding:14px;
+  border-radius:8px; border:none; background: var(--stamp); color:#fff; cursor:pointer;
+}
+.pin-error{font-family: var(--font-mono); font-size:12px; color: var(--stamp-dark); text-align:center; margin-top:8px;}
+
+.admin-card{background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:14px;}
+.admin-card-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;}
+.admin-card-head h3{font-family: var(--font-display); font-weight:400; font-size:20px; margin:0;}
+.admin-row{display:flex; gap:8px; align-items:center; margin-bottom:8px;}
+.admin-row input[type="text"]{flex:2; font-family: var(--font-sans); font-size:14px; padding:9px 10px; border-radius:6px; border:1px solid var(--line);}
+.admin-row input[type="number"]{flex:1; font-family: var(--font-mono); font-size:14px; padding:9px 10px; border-radius:6px; border:1px solid var(--line);}
+.icon-btn{background:none; border:none; color: var(--ink-soft); cursor:pointer; font-family: var(--font-mono); font-size:11px; text-decoration:underline; padding:4px;}
+.icon-btn.danger{color: var(--stamp-dark);}
+.add-row-btn{font-family: var(--font-mono); font-size:12px; background: var(--paper-dark); border:1px dashed var(--ink-soft); border-radius:6px; padding:8px 12px; cursor:pointer; width:100%; margin-top:4px;}
+.new-cat-form{display:flex; gap:8px; margin-top:6px;}
+.new-cat-form input{flex:1; font-family: var(--font-sans); font-size:14px; padding:10px; border-radius:6px; border:1px solid var(--line);}
+.new-cat-form button{font-family: var(--font-mono); font-size:12px; background: var(--ink); color: var(--paper); border:none; border-radius:6px; padding:0 16px; cursor:pointer;}
+</style>
+</head>
+<body>
+
+<div class="topbar" id="topbar" style="display:none;">
+  <h1 id="pageTitle">Registro</h1>
+  <div class="nav-tabs" id="navTabs"></div>
+</div>
+
+<div class="wrap" id="app"></div>
+<div class="footer-note" id="footerNote"></div>
+
+<script>
+/* ---------- Conexion a Supabase ---------- */
+const SUPABASE_URL = "https://mstzfxwgingtzwmddzqm.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Tu1h6_2LIle6lV5VuGX-PA_ALiNSy6w";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+/* ---------- Configuracion de acceso ----------
+   PINES (cambialos aqui mismo si quieres otros):
+   Encargado: 2026
+   Administrador: 9821
+--------------------------------------------------- */
+const PIN_ENCARGADO = "2026";
+const PIN_ADMIN = "9821";
+
+const DEFAULT_SERVICES = {
+  "Peinar": [
+    {length:"Corto", price:10}, {length:"Melena", price:12}, {length:"Medio", price:12},
+    {length:"Medio Rizado", price:15}, {length:"Largo", price:18}
+  ],
+  "Corte & Peinado": [{length:"Corto", price:19}, {length:"Medio", price:22}, {length:"Largo", price:25}],
+  "Corte Varon": [{length:"Clasico", price:12}, {length:"Urbano", price:15}],
+  "Tenir & Peinar": [
+    {length:"Corto Raiz", price:20}, {length:"Corto Entero", price:22}, {length:"Medio Raiz", price:24},
+    {length:"Medio Entero", price:25}, {length:"Largo Raiz", price:29}, {length:"Largo Entero", price:34}
+  ],
+  "Tenir & Cortar & Peinar": [{length:"Corto", price:31}, {length:"Medio", price:36.5}, {length:"Largo", price:41.5}],
+  "Mechas separadas & Peinar": [{length:"Medio", price:30}, {length:"Largo", price:39}],
+  "Mechas cantidad & Peinar": [{length:"Medio", price:39}, {length:"Largo", price:50}],
+  "Mechas cantidad & corte & Peinar": [{length:"Medio", price:46}, {length:"Largo", price:55}],
+  "Mechas Californianas & Peinado": [{length:"Todos", price:46}],
+  "Coloracion": [{length:"Corto", price:13}, {length:"Medio", price:14}, {length:"Largo", price:17}],
+  "Bano de color": [{length:"Corto", price:15}, {length:"Medio", price:16}, {length:"Largo", price:18}],
+  "Mascarilla": [{length:"Corto", price:3}, {length:"Largo", price:4}],
+  "Moldeado": [{length:"Corto", price:25}, {length:"Mediano", price:27}, {length:"Largo", price:29}],
+  "Fijacion": [{length:"Corto", price:1}],
+  "Hidratacion": [{length:"Corto", price:1}, {length:"Mediano", price:2}],
+  "Masajes": [
+    {length:"Relajante hora", price:60}, {length:"Relajante 1/2 hora", price:30},
+    {length:"Descontracturante hora", price:70}, {length:"Descontracturante 1/2 hora", price:35}
+  ]
+};
+const STYLISTS = ["Marta Cimas", "Raquel Riolobos", "Marco Antonio"];
+
+let SERVICES = null;
+let appRole = null;
+let pinTarget = null;
+let pinError = false;
+let realtimeChannel = null;
+
+function localISO(d = new Date()){
+  const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'), day = String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+function fmt(n){ return n.toFixed(2).replace('.', ','); }
+
+/* ---------- Servicios (tabla: servicios) ---------- */
+async function loadServices(){
+  const { data, error } = await sb.from('servicios').select('*').order('categoria').order('precio');
+  if(error){ console.error(error); SERVICES = {}; return; }
+  if(!data || data.length === 0){
+    await seedServicesTable();
+    return;
+  }
+  SERVICES = {};
+  data.forEach(row => {
+    if(!SERVICES[row.categoria]) SERVICES[row.categoria] = [];
+    SERVICES[row.categoria].push({length: row.longitud, price: Number(row.precio), _id: row.id});
+  });
+}
+async function seedServicesTable(){
+  const rows = [];
+  Object.entries(DEFAULT_SERVICES).forEach(([cat, opts]) => {
+    opts.forEach(o => rows.push({categoria: cat, longitud: o.length, precio: o.price}));
+  });
+  await sb.from('servicios').insert(rows);
+  await loadServices();
+}
+
+/* ---------- Router ---------- */
+function currentView(){
+  const h = (location.hash || "").replace('#','').toLowerCase();
+  if(h === 'panel' || h === 'dashboard') return 'panel';
+  if(h === 'servicios' || h === 'admin') return 'servicios';
+  if(h === 'datos' || h === 'database') return 'datos';
+  return 'registro';
+}
+function setView(v){ location.hash = v; boot(); }
+window.addEventListener('hashchange', boot);
+
+function allowedViews(){
+  if(appRole === 'estilista') return ['registro'];
+  if(appRole === 'encargado') return ['registro','panel'];
+  if(appRole === 'administrador') return ['registro','panel','servicios','datos'];
+  return [];
+}
+
+/* ---------- Estado del registro ---------- */
+let regState = { stylist: null, screen: "stylist", category: null, todayList: [] };
+
+async function loadToday(){
+  const { data, error } = await sb.from('registros').select('*').eq('fecha', localISO()).order('hora');
+  if(error){ console.error(error); return []; }
+  return data.map(r => ({ id:r.id, time:r.hora, stylist:r.estilista, service:r.servicio, length:r.longitud, price:Number(r.precio) }));
+}
+async function addRecord(category, length, price){
+  const { data, error } = await sb.from('registros').insert({
+    fecha: localISO(), estilista: regState.stylist, servicio: category, longitud: length, precio: price
+  }).select().single();
+  if(!error && data){
+    regState.todayList.push({ id:data.id, time:data.hora, stylist:data.estilista, service:data.servicio, length:data.longitud, price:Number(data.precio) });
+  }
+  renderRegistro();
+}
+async function deleteRecord(id){
+  await sb.from('registros').delete().eq('id', id);
+  regState.todayList = regState.todayList.filter(r => r.id !== id);
+  renderRegistro();
+}
+function setStylist(name){ regState.stylist = name; regState.screen = "category"; renderRegistro(); }
+function goLength(cat){ regState.category = cat; regState.screen = "length"; renderRegistro(); }
+async function confirmAdd(length, price){
+  await addRecord(regState.category, length, price);
+  regState.screen = "category"; renderRegistro();
+}
+
+function renderRegistro(){
+  const app = document.getElementById('app');
+  let html = "";
+
+  html += `<div style="display:flex; justify-content:space-between; align-items:center; margin-top:12px;">
+    <span class="live-dot"><span></span>en vivo</span>
+    <button style="font-family:var(--font-mono); font-size:13px; background:var(--paper-dark); color:var(--ink); padding:7px 12px; border-radius:999px; border:none; cursor:pointer;" onclick="regState.screen='stylist'; renderRegistro();">
+      ${regState.stylist || "Elegir estilista"}
+    </button>
+  </div>`;
+
+  if(regState.screen === "stylist"){
+    html += `<div class="step-label">Paso 1 - Quien atiende?</div><div class="grid single">`;
+    STYLISTS.forEach(s => { html += `<button class="opt-btn" onclick="setStylist('${s}')">${s}</button>`; });
+    html += `</div>`;
+  }
+
+  if(regState.screen === "category"){
+    html += `<div class="step-label">Paso 2 - Tipo de servicio</div><div class="grid">`;
+    Object.keys(SERVICES).forEach(cat => {
+      const opts = SERVICES[cat];
+      if(!opts || opts.length === 0) return;
+      const priceRange = opts.length > 1
+        ? `€${fmt(Math.min(...opts.map(o=>o.price)))}-${fmt(Math.max(...opts.map(o=>o.price)))}`
+        : `€${fmt(opts[0].price)}`;
+      html += `<button class="opt-btn cat" onclick="goLength('${cat.replace(/'/g,"\\'")}')">
+        <span class="n">${cat}</span><span class="c">${priceRange}</span></button>`;
+    });
+    html += `</div>`;
+  }
+
+  if(regState.screen === "length"){
+    html += `<button class="back-link" onclick="regState.screen='category'; renderRegistro();">&lsaquo; Cambiar servicio</button>`;
+    html += `<div class="step-label">Paso 3 - ${regState.category} - largo</div><div class="grid single">`;
+    (SERVICES[regState.category]||[]).forEach(opt => {
+      html += `<button class="opt-btn length" onclick="confirmAdd('${opt.length.replace(/'/g,"\\'")}', ${opt.price})">
+        <span>${opt.length}</span><span class="price">€${fmt(opt.price)}</span></button>`;
+    });
+    html += `</div>`;
+  }
+
+  const list = regState.todayList;
+  const total = list.reduce((s,r) => s + r.price, 0);
+  html += `<div class="tickets-head"><h2>Hoy</h2>
+    <div class="today-total">${list.length} servicio${list.length===1?'':'s'} - <b>€${fmt(total)}</b></div></div>`;
+
+  if(list.length === 0){
+    html += `<div class="empty">Todavia no se registro ningun servicio hoy.</div>`;
+  } else {
+    html += `<div class="roll">`;
+    [...list].reverse().forEach(r => {
+      const time = new Date(r.time).toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'});
+      html += `<div class="ticket">
+        <button class="t-del" onclick="deleteRecord('${r.id}')">borrar</button>
+        <div class="t-row1"><span class="t-service">${r.service} - ${r.length}</span><span class="t-price">€${fmt(r.price)}</span></div>
+        <div class="t-row2"><span>${r.stylist}</span><span>${time}</span></div>
+      </div>`;
+    });
+    html += `</div>`;
+  }
+  app.innerHTML = html;
+}
+
+/* ---------- Panel / dashboard ---------- */
+function getWeekBounds(d = new Date()){
+  const day = d.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(d); monday.setDate(d.getDate() + diffToMonday); monday.setHours(0,0,0,0);
+  const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6); sunday.setHours(23,59,59,999);
+  return {start: monday, end: sunday};
+}
+async function renderPanel(){
+  const app = document.getElementById('app');
+  app.innerHTML = `<div class="empty">Cargando datos...</div>`;
+
+  const { data, error } = await sb.from('registros').select('*');
+  if(error){
+    app.innerHTML = `<div class="empty">No se pudieron cargar los datos. Toca Actualizar para reintentar.</div>`;
+    return;
+  }
+  const all = data.map(r => ({ id:r.id, date:r.fecha, time:r.hora, stylist:r.estilista, service:r.servicio, length:r.longitud, price:Number(r.precio) }));
+  renderPanelData(all);
+}
+
+function renderPanelData(all){
+  const app = document.getElementById('app');
+  app.innerHTML = `<div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center;">
+    <span class="live-dot"><span></span>en vivo</span>
+    <button class="refresh" onclick="renderPanel()">Actualizar</button></div>`;
+
+  if(all.length === 0){
+    app.innerHTML += `<div class="empty">Aun no hay servicios registrados.<br>Cuando el equipo empiece a usar el registro, aqui apareceran los resultados.</div>`;
+    document.getElementById('footerNote').textContent = "";
+    return;
+  }
+
+  const now = new Date();
+  const todayStr = localISO(now);
+  const {start: weekStart, end: weekEnd} = getWeekBounds(now);
+  const monthPrefix = todayStr.slice(0,7);
+
+  const today = all.filter(r => r.date === todayStr);
+  const week = all.filter(r => { const d = new Date(r.date + "T12:00:00"); return d >= weekStart && d <= weekEnd; });
+  const month = all.filter(r => r.date.startsWith(monthPrefix));
+  const sum = arr => arr.reduce((s,r) => s + r.price, 0);
+
+  function topServices(arr, n=5){
+    const counts = {};
+    arr.forEach(r => { counts[r.service] = (counts[r.service] || 0) + 1; });
+    const list = Object.entries(counts).sort((a,b) => b[1]-a[1]).slice(0,n);
+    const max = list.length ? list[0][1] : 1;
+    return {list, max};
+  }
+  function stylistBreakdown(arr){
+    const map = {};
+    arr.forEach(r => {
+      if(!map[r.stylist]) map[r.stylist] = {count:0, total:0};
+      map[r.stylist].count += 1; map[r.stylist].total += r.price;
+    });
+    return Object.entries(map).sort((a,b) => b[1].total - a[1].total);
+  }
+
+  function kpiRow(arr){
+    return `<div class="kpi-row">
+      <div class="stamp-card"><div class="badge">MONTO</div><div class="label">Total generado</div><div class="amount">€${fmt(sum(arr))}</div></div>
+      <div class="stamp-card"><div class="badge">CANTIDAD</div><div class="label">Servicios realizados</div><div class="amount">${arr.length}</div></div>
+      <div class="stamp-card"><div class="badge">TICKET</div><div class="label">Promedio por servicio</div><div class="amount">€${arr.length ? fmt(sum(arr)/arr.length) : "0,00"}</div></div>
+    </div>`;
+  }
+  function serviceList({list, max}){
+    if(list.length === 0) return `<div class="empty">Sin datos en este periodo.</div>`;
+    return `<div class="top-services">` + list.map(([name, count], i) => `
+      <div class="top-service-row"><span class="rank">${i+1}</span>
+        <div style="flex:1"><div class="name">${name}</div>
+        <div class="bar-wrap"><div class="bar" style="width:${(count/max*100).toFixed(0)}%"></div></div></div>
+        <span class="count">${count}x</span></div>`).join("") + `</div>`;
+  }
+
+  let html = "";
+  html += `<div class="section-title">Hoy</div>` + kpiRow(today);
+  html += `<div class="section-title">Esta semana</div>` + kpiRow(week);
+  html += `<div class="section-title">Este mes</div>` + kpiRow(month);
+  html += `<div class="section-title">Servicios mas solicitados - semana</div>` + serviceList(topServices(week));
+  html += `<div class="section-title">Servicios mas solicitados - mes</div>` + serviceList(topServices(month));
+
+  const stTable = stylistBreakdown(month);
+  html += `<div class="section-title">Produccion por estilista - este mes</div>`;
+  if(stTable.length === 0){
+    html += `<div class="empty">Sin datos este mes.</div>`;
+  } else {
+    html += `<div class="stylist-table">` + stTable.map(([name, data]) => `
+      <div class="stylist-row"><span class="name">${name}</span>
+      <span class="metrics">${data.count} servicios - <b>€${fmt(data.total)}</b></span></div>`).join("") + `</div>`;
+  }
+
+  app.innerHTML += html;
+  document.getElementById('footerNote').textContent =
+    `Semana: ${weekStart.toLocaleDateString('es-ES')} a ${weekEnd.toLocaleDateString('es-ES')} - Mes: ${now.toLocaleDateString('es-ES', {month:'long', year:'numeric'})}`;
+}
+
+/* ---------- Editor de servicios (solo administrador) ---------- */
+let pendingDeleteCat = null;
+let newCatName = "";
+
+async function updateLength(cat, idx, field, value){
+  const opt = SERVICES[cat][idx];
+  if(field === 'price') opt.price = parseFloat(value) || 0;
+  else opt.length = value;
+  await sb.from('servicios').update({ longitud: opt.length, precio: opt.price }).eq('id', opt._id);
+}
+async function addLengthRow(cat){
+  const { data, error } = await sb.from('servicios').insert({ categoria: cat, longitud: "Nuevo", precio: 0 }).select().single();
+  if(!error && data){ SERVICES[cat].push({ length:data.longitud, price:Number(data.precio), _id:data.id }); }
+  renderAdmin();
+}
+async function removeLengthRow(cat, idx){
+  const opt = SERVICES[cat][idx];
+  await sb.from('servicios').delete().eq('id', opt._id);
+  SERVICES[cat].splice(idx,1);
+  renderAdmin();
+}
+function askDeleteCategory(cat){ pendingDeleteCat = (pendingDeleteCat === cat) ? null : cat; renderAdmin(); }
+async function confirmDeleteCategory(cat){
+  const ids = SERVICES[cat].map(o => o._id);
+  if(ids.length) await sb.from('servicios').delete().in('id', ids);
+  delete SERVICES[cat];
+  pendingDeleteCat = null;
+  renderAdmin();
+}
+function updateNewCatName(v){ newCatName = v; }
+async function addCategory(){
+  const name = (newCatName || "").trim();
+  if(!name || SERVICES[name]) return;
+  const { data, error } = await sb.from('servicios').insert({ categoria: name, longitud: "Corto", precio: 0 }).select().single();
+  if(!error && data){ SERVICES[name] = [{ length:data.longitud, price:Number(data.precio), _id:data.id }]; }
+  newCatName = "";
+  renderAdmin();
+}
+
+function renderAdmin(){
+  const app = document.getElementById('app');
+  let html = `<div style="display:flex; justify-content:flex-end; margin-top:12px;"><span class="live-dot"><span></span>en vivo</span></div>`;
+  html += `<div class="step-label">Servicios, longitudes y precios</div>`;
+
+  Object.keys(SERVICES).forEach(cat => {
+    html += `<div class="admin-card">
+      <div class="admin-card-head">
+        <h3>${cat}</h3>
+        ${pendingDeleteCat === cat
+          ? `<button class="icon-btn danger" onclick="confirmDeleteCategory('${cat.replace(/'/g,"\\'")}')">Confirmar eliminar</button>`
+          : `<button class="icon-btn danger" onclick="askDeleteCategory('${cat.replace(/'/g,"\\'")}')">Eliminar servicio</button>`}
+      </div>`;
+    SERVICES[cat].forEach((opt, idx) => {
+      html += `<div class="admin-row">
+        <input type="text" value="${opt.length}" onchange="updateLength('${cat.replace(/'/g,"\\'")}', ${idx}, 'length', this.value)">
+        <input type="number" step="0.5" value="${opt.price}" onchange="updateLength('${cat.replace(/'/g,"\\'")}', ${idx}, 'price', this.value)">
+        <button class="icon-btn" onclick="removeLengthRow('${cat.replace(/'/g,"\\'")}', ${idx})">quitar</button>
+      </div>`;
+    });
+    html += `<button class="add-row-btn" onclick="addLengthRow('${cat.replace(/'/g,"\\'")}')">+ Agregar longitud</button>`;
+    html += `</div>`;
+  });
+
+  html += `<div class="admin-card">
+    <div class="admin-card-head"><h3>Nuevo servicio</h3></div>
+    <div class="new-cat-form">
+      <input type="text" placeholder="Nombre del servicio" value="${newCatName}" oninput="updateNewCatName(this.value)">
+      <button onclick="addCategory()">Agregar</button>
+    </div>
+  </div>`;
+
+  app.innerHTML = html;
+}
+
+/* ---------- Mantenimiento de datos (solo administrador) ---------- */
+let dbDays = null;
+let dbExpandedDay = null;
+let dbPendingDeleteDay = null;
+
+async function loadDbDays(){
+  const { data, error } = await sb.from('registros').select('*').order('fecha', {ascending:false}).order('hora', {ascending:false});
+  if(error){ dbDays = []; return; }
+  const map = {};
+  data.forEach(r => {
+    if(!map[r.fecha]) map[r.fecha] = [];
+    map[r.fecha].push({ id:r.id, time:r.hora, stylist:r.estilista, service:r.servicio, length:r.longitud, price:Number(r.precio) });
+  });
+  dbDays = Object.entries(map).map(([date, records]) => ({date, records})).sort((a,b) => b.date.localeCompare(a.date));
+}
+
+function toggleExpandDay(date){
+  dbExpandedDay = (dbExpandedDay === date) ? null : date;
+  dbPendingDeleteDay = null;
+  renderDatosFromCache();
+}
+function askDeleteDay(date){
+  dbPendingDeleteDay = (dbPendingDeleteDay === date) ? null : date;
+  renderDatosFromCache();
+}
+async function confirmDeleteDay(date){
+  await sb.from('registros').delete().eq('fecha', date);
+  dbPendingDeleteDay = null;
+  dbExpandedDay = null;
+  await loadDbDays();
+  renderDatosFromCache();
+}
+async function deleteRecordFromDay(date, id){
+  await sb.from('registros').delete().eq('id', id);
+  const day = dbDays.find(d => d.date === date);
+  if(day) day.records = day.records.filter(r => r.id !== id);
+  renderDatosFromCache();
+}
+
+async function renderDatos(){
+  const app = document.getElementById('app');
+  app.innerHTML = `<div class="empty">Cargando base de datos...</div>`;
+  await loadDbDays();
+  renderDatosFromCache();
+}
+
+function renderDatosFromCache(){
+  const app = document.getElementById('app');
+  let html = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+    <span class="live-dot"><span></span>en vivo</span>
+    <button class="refresh" onclick="renderDatos()">Actualizar</button></div>`;
+  html += `<div class="step-label">Base de datos - registros por dia</div>`;
+
+  if(!dbDays || dbDays.length === 0){
+    html += `<div class="empty">No hay dias con registros todavia.</div>`;
+    app.innerHTML = html;
+    return;
+  }
+
+  dbDays.forEach(day => {
+    const total = day.records.reduce((s,r) => s + r.price, 0);
+    const isOpen = dbExpandedDay === day.date;
+    html += `<div class="admin-card">
+      <div class="admin-card-head">
+        <h3>${day.date}</h3>
+        <div style="display:flex; gap:10px; align-items:center;">
+          <span style="font-family: var(--font-mono); font-size:12px; color: var(--ink-soft);">${day.records.length} serv. - €${fmt(total)}</span>
+          ${dbPendingDeleteDay === day.date
+            ? `<button class="icon-btn danger" onclick="confirmDeleteDay('${day.date}')">Confirmar eliminar dia</button>`
+            : `<button class="icon-btn danger" onclick="askDeleteDay('${day.date}')">Eliminar dia</button>`}
+        </div>
+      </div>
+      <button class="back-link" onclick="toggleExpandDay('${day.date}')">${isOpen ? 'Ocultar registros' : 'Ver registros individuales'}</button>`;
+
+    if(isOpen){
+      if(day.records.length === 0){
+        html += `<div class="empty">Este dia ya no tiene registros.</div>`;
+      } else {
+        day.records.forEach(r => {
+          const time = new Date(r.time).toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'});
+          html += `<div class="admin-row" style="align-items:center;">
+            <span style="flex:2; font-size:13px;">${r.stylist} - ${r.service} (${r.length})</span>
+            <span style="flex:1; font-family: var(--font-mono); font-size:12px; color: var(--ink-soft);">${time} - €${fmt(r.price)}</span>
+            <button class="icon-btn" onclick="deleteRecordFromDay('${day.date}', '${r.id}')">quitar</button>
+          </div>`;
+        });
+      }
+    }
+    html += `</div>`;
+  });
+
+  app.innerHTML = html;
+}
+
+/* ---------- Pantalla de rol ---------- */
+function chooseRole(role){
+  if(role === 'estilista'){
+    appRole = 'estilista';
+    setView('registro');
+    return;
+  }
+  pinTarget = role;
+  pinError = false;
+  renderRoleScreen();
+}
+function submitPin(){
+  const val = document.getElementById('pinInput').value;
+  const expected = pinTarget === 'administrador' ? PIN_ADMIN : PIN_ENCARGADO;
+  if(val === expected){
+    appRole = pinTarget;
+    pinTarget = null;
+    setView('panel');
+  } else {
+    pinError = true;
+    renderRoleScreen();
+  }
+}
+function cancelPin(){ pinTarget = null; pinError = false; renderRoleScreen(); }
+function logout(){
+  appRole = null; pinTarget = null;
+  if(realtimeChannel){ sb.removeChannel(realtimeChannel); realtimeChannel = null; }
+  document.getElementById('topbar').style.display = 'none';
+  renderRoleScreen();
+}
+
+function renderRoleScreen(){
+  document.getElementById('topbar').style.display = 'none';
+  document.getElementById('footerNote').textContent = '';
+  const app = document.getElementById('app');
+
+  if(pinTarget){
+    const label = pinTarget === 'administrador' ? 'Administrador' : 'Encargado de tienda';
+    app.innerHTML = `<div class="role-wrap">
+      <div class="role-title">${label}</div>
+      <div class="role-sub">Ingresa el PIN de acceso</div>
+      <div class="pin-box">
+        <input type="password" inputmode="numeric" maxlength="6" id="pinInput" placeholder="----">
+        <button onclick="submitPin()">Entrar</button>
+        ${pinError ? '<div class="pin-error">PIN incorrecto, intenta de nuevo.</div>' : ''}
+      </div>
+      <button class="back-link" style="display:block; text-align:center; margin:16px auto 0;" onclick="cancelPin()">&lsaquo; Volver</button>
+    </div>`;
+    return;
+  }
+
+  app.innerHTML = `<div class="role-wrap">
+    <div class="role-title">Peluqueria</div>
+    <div class="role-sub">Selecciona tu tipo de acceso</div>
+    <button class="role-btn" onclick="chooseRole('estilista')">Estilista<span class="sub">Registrar servicios realizados</span></button>
+    <button class="role-btn" onclick="chooseRole('encargado')">Encargado de tienda<span class="sub">Registrar servicios y ver el panel de resultados</span></button>
+    <button class="role-btn" onclick="chooseRole('administrador')">Administrador<span class="sub">Todo lo anterior, mas editar servicios y precios</span></button>
+  </div>`;
+}
+
+/* ---------- Tiempo real ---------- */
+function setupRealtime(){
+  if(realtimeChannel) return;
+  realtimeChannel = sb.channel('peluqueria-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'registros' }, () => {
+      const view = currentView();
+      if(view === 'panel') renderPanel();
+      else if(view === 'registro' && appRole){ loadToday().then(list => { regState.todayList = list; renderRegistro(); }); }
+      else if(view === 'datos'){ loadDbDays().then(renderDatosFromCache); }
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'servicios' }, () => {
+      loadServices().then(() => {
+        const view = currentView();
+        if(view === 'registro') renderRegistro();
+        else if(view === 'servicios') renderAdmin();
+      });
+    })
+    .subscribe();
+}
+
+/* ---------- Boot / tabs ---------- */
+function updateTabs(view){
+  const nav = document.getElementById('navTabs');
+  const allowed = allowedViews();
+  let html = "";
+  if(allowed.includes('registro')) html += `<button class="${view==='registro'?'active':''}" onclick="setView('registro')">Registro</button>`;
+  if(allowed.includes('panel')) html += `<button class="${view==='panel'?'active':''}" onclick="setView('panel')">Panel</button>`;
+  if(allowed.includes('servicios')) html += `<button class="${view==='servicios'?'active':''}" onclick="setView('servicios')">Servicios</button>`;
+  if(allowed.includes('datos')) html += `<button class="${view==='datos'?'active':''}" onclick="setView('datos')">Datos</button>`;
+  html += `<button class="exit" onclick="logout()">Salir</button>`;
+  nav.innerHTML = html;
+
+  document.getElementById('pageTitle').textContent =
+    view === 'panel' ? 'Panel de Resultados' : view === 'servicios' ? 'Editor de Servicios' : view === 'datos' ? 'Mantenimiento de Datos' : 'Registro de Servicios';
+}
+
+async function boot(){
+  if(!appRole){
+    renderRoleScreen();
+    return;
+  }
+  if(!SERVICES) await loadServices();
+  setupRealtime();
+
+  let view = currentView();
+  const allowed = allowedViews();
+  if(!allowed.includes(view)) view = allowed[0];
+  if(location.hash.replace('#','') !== view) { location.hash = view; }
+
+  document.getElementById('topbar').style.display = 'flex';
+  updateTabs(view);
+
+  document.getElementById('footerNote').textContent =
+    view === 'registro' ? "Conectado en tiempo real a la base de datos compartida." : "";
+
+  if(view === 'registro'){
+    regState.todayList = await loadToday();
+    regState.screen = regState.stylist ? "category" : "stylist";
+    renderRegistro();
+  } else if(view === 'panel'){
+    await renderPanel();
+  } else if(view === 'servicios'){
+    renderAdmin();
+  } else if(view === 'datos'){
+    await renderDatos();
+  }
+}
+boot();
+</script>
+</body>
+</html>
