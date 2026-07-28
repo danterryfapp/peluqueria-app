@@ -202,7 +202,18 @@ const DEFAULT_SERVICES = {
     {length:"Descontracturante hora", price:70}, {length:"Descontracturante 1/2 hora", price:35}
   ]
 };
-const STYLISTS = ["Marta Cimas", "Raquel Riolobos", "Marco Antonio"];
+const DEFAULT_ESTILISTAS = ["Marta Cimas", "Raquel Riolobos", "Marco Antonio"];
+let ESTILISTAS = null;
+async function loadEstilistas(){
+  const { data, error } = await sb.from('estilistas').select('*').order('nombre');
+  if(error){ ESTILISTAS = [...DEFAULT_ESTILISTAS]; return; }
+  if(!data || data.length === 0){ await seedEstilistas(); return; }
+  ESTILISTAS = data.map(r => r.nombre);
+}
+async function seedEstilistas(){
+  await sb.from('estilistas').insert(DEFAULT_ESTILISTAS.map(n => ({ nombre: n })));
+  await loadEstilistas();
+}
 
 /* ---------- Configuracion de horarios de atencion ---------- */
 const DEFAULT_HORARIOS = {
@@ -374,7 +385,7 @@ function renderRegistro(){
 
   if(regState.screen === "stylist"){
     html += `<div class="step-label">Paso 1 - Quien atiende?</div><div class="grid single">`;
-    STYLISTS.forEach(s => { html += `<button class="opt-btn" onclick="setStylist('${s}')">${s}</button>`; });
+    ESTILISTAS.forEach(s => { html += `<button class="opt-btn" onclick="setStylist('${s}')">${s}</button>`; });
     html += `</div>`;
   }
 
@@ -515,8 +526,9 @@ function renderPanelData(all){
 }
 
 /* ---------- Reservar cita (vista publica para clientes) ---------- */
-let citaForm = { nombre:"", telefono:"", servicio:"", fecha: localISO(), hora:"" };
+let citaForm = { nombre:"", telefono:"", servicio:"", estilista:"", fecha: localISO(), hora:"" };
 let citaSlotCounts = {};
+let citaListaDia = [];
 let citaError = "";
 let citaConfirmMsg = false;
 let citaVista = "dia"; // 'dia' | 'semana' | 'mes'
@@ -527,11 +539,18 @@ let citaRangoCache = {};
 function startOfWeekJS(d){ const r = new Date(d); const day = (r.getDay()+6)%7; r.setDate(r.getDate()-day); r.setHours(0,0,0,0); return r; }
 function addDaysJS(d, n){ const r = new Date(d); r.setDate(r.getDate()+n); return r; }
 
-async function loadCitasCounts(fecha){
-  const { data, error } = await sb.from('citas').select('hora').eq('fecha', fecha).eq('estado','confirmada');
+async function loadCitasDia(fecha){
+  const { data, error } = await sb.from('citas').select('*').eq('fecha', fecha).eq('estado','confirmada').order('hora');
+  return error ? [] : data;
+}
+function contarPorHora(lista){
   const counts = {};
-  if(!error){ (data||[]).forEach(r => { counts[r.hora] = (counts[r.hora]||0) + 1; }); }
+  lista.forEach(r => { counts[r.hora] = (counts[r.hora]||0) + 1; });
   return counts;
+}
+async function loadCitasCounts(fecha){
+  const lista = await loadCitasDia(fecha);
+  return contarPorHora(lista);
 }
 async function cargarRangoCitas(fechaIni, fechaFin){
   const { data, error } = await sb.from('citas').select('fecha,hora').eq('estado','confirmada').gte('fecha', fechaIni).lte('fecha', fechaFin);
@@ -547,9 +566,13 @@ function diasLibresDeFecha(fecha, rango){
   horas.forEach(h => { const c = counts[h]||0; libres += Math.max(0, MAX_CITAS_SLOT - c); });
   return { cerrado:false, libres, total: horas.length * MAX_CITAS_SLOT };
 }
+function citasEnFecha(fecha, rango){
+  const counts = (rango && rango[fecha]) || {};
+  return Object.values(counts).reduce((a,b) => a+b, 0);
+}
 async function cambiarCitaVista(v){
   citaVista = v;
-  if(v === 'dia'){ citaSlotCounts = await loadCitasCounts(citaForm.fecha); renderReservar(); }
+  if(v === 'dia'){ citaListaDia = await loadCitasDia(citaForm.fecha); citaSlotCounts = contarPorHora(citaListaDia); renderReservar(); }
   else if(v === 'semana'){ await cargarSemanaReservar(); }
   else if(v === 'mes'){ await cargarMesReservar(); }
 }
@@ -569,7 +592,7 @@ async function cargarMesReservar(){
 function shiftMesReservar(delta){ citaCursorMes = new Date(citaCursorMes.getFullYear(), citaCursorMes.getMonth()+delta, 1); cargarMesReservar(); }
 function elegirFechaReservar(fechaISO){
   citaForm.fecha = fechaISO; citaForm.hora = ""; citaVista = "dia";
-  loadCitasCounts(fechaISO).then(c => { citaSlotCounts = c; renderReservar(); });
+  loadCitasDia(fechaISO).then(lista => { citaListaDia = lista; citaSlotCounts = contarPorHora(lista); renderReservar(); });
 }
 function renderReservarTabs(activo){
   return `<div style="display:flex; gap:6px; margin-bottom:12px;">
@@ -587,9 +610,10 @@ function htmlSemanaReservar(){
     const d = addDaysJS(start, i);
     const iso = localISO(d);
     const info = diasLibresDeFecha(iso, citaRangoCache);
+    const count = citasEnFecha(iso, citaRangoCache);
     html += `<button class="opt-btn cat" ${info.cerrado?'disabled':''} onclick="elegirFechaReservar('${iso}')">
       <span class="n" style="text-transform:capitalize;">${d.toLocaleDateString('es-ES',{weekday:'long', day:'numeric', month:'short'})}</span>
-      <span class="c">${info.cerrado ? 'Cerrado' : info.libres + ' horas libres'}</span></button>`;
+      <span class="c">${info.cerrado ? 'Cerrado' : count + ' cita' + (count===1?'':'s') + ' registrada' + (count===1?'':'s')}</span></button>`;
   }
   html += `</div>`;
   return html;
@@ -612,8 +636,11 @@ function htmlMesReservar(){
     const d = new Date(y, m, day);
     const iso = localISO(d);
     const info = diasLibresDeFecha(iso, citaRangoCache);
-    html += `<button ${info.cerrado?'disabled':''} onclick="elegirFechaReservar('${iso}')" style="aspect-ratio:1; border-radius:6px; border:1px solid var(--line); background:${info.cerrado?'var(--paper-dark)':'#fff'}; font-family:var(--font-mono); font-size:11px; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:${info.cerrado?'not-allowed':'pointer'};">
-      <span>${day}</span>${!info.cerrado?`<span style="font-size:9px; color:var(--brass);">${info.libres}h</span>`:''}
+    const count = citasEnFecha(iso, citaRangoCache);
+    const bg = info.cerrado ? 'var(--paper-dark)' : (count>0 ? 'var(--stamp)' : '#fff');
+    const color = (!info.cerrado && count>0) ? '#fff' : (info.cerrado ? 'var(--ink-soft)' : 'var(--ink)');
+    html += `<button ${info.cerrado?'disabled':''} onclick="elegirFechaReservar('${iso}')" style="aspect-ratio:1; border-radius:6px; border:1px solid var(--line); background:${bg}; color:${color}; font-family:var(--font-mono); font-size:11px; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:${info.cerrado?'not-allowed':'pointer'};">
+      <span>${day}</span>${count>0?`<span style="font-size:9px;">${count} cita${count===1?'':'s'}</span>`:''}
     </button>`;
   }
   html += `</div>`;
@@ -621,25 +648,29 @@ function htmlMesReservar(){
 }
 async function onCitaFechaChange(v){
   citaForm.fecha = v; citaForm.hora = "";
-  citaSlotCounts = await loadCitasCounts(v);
+  citaListaDia = await loadCitasDia(v);
+  citaSlotCounts = contarPorHora(citaListaDia);
   renderReservar();
 }
 async function submitCita(){
   citaError = ""; citaConfirmMsg = false;
   if(!citaForm.nombre.trim()){ citaError = "El nombre es obligatorio."; renderReservar(); return; }
   if(!citaForm.servicio){ citaError = "Elige un servicio."; renderReservar(); return; }
+  if(!citaForm.estilista){ citaError = "Elige quién te atenderá."; renderReservar(); return; }
   if(!citaForm.hora){ citaError = "Elige una hora disponible."; renderReservar(); return; }
-  const counts = await loadCitasCounts(citaForm.fecha);
+  const lista = await loadCitasDia(citaForm.fecha);
+  const counts = contarPorHora(lista);
   if((counts[citaForm.hora]||0) >= MAX_CITAS_SLOT){
-    citaError = "Esa hora ya se llenó, elige otra."; citaSlotCounts = counts; renderReservar(); return;
+    citaError = "Esa hora ya se llenó, elige otra."; citaListaDia = lista; citaSlotCounts = counts; renderReservar(); return;
   }
   await sb.from('citas').insert({
     fecha: citaForm.fecha, hora: citaForm.hora, nombre: citaForm.nombre.trim(),
-    telefono: citaForm.telefono.trim(), servicio: citaForm.servicio, estado: 'confirmada'
+    telefono: citaForm.telefono.trim(), servicio: citaForm.servicio, estilista: citaForm.estilista, estado: 'confirmada'
   });
   citaConfirmMsg = true;
   citaForm.nombre = ""; citaForm.telefono = ""; citaForm.hora = "";
-  citaSlotCounts = await loadCitasCounts(citaForm.fecha);
+  citaListaDia = await loadCitasDia(citaForm.fecha);
+  citaSlotCounts = contarPorHora(citaListaDia);
   renderReservar();
 }
 function renderReservar(){
@@ -651,6 +682,10 @@ function renderReservar(){
   html += `<div class="admin-row"><select onchange="citaForm.servicio=this.value" style="flex:1; font-family:var(--font-sans); font-size:14px; padding:9px 10px; border-radius:6px; border:1px solid var(--line);">
     <option value="">Elige un servicio</option>
     ${cats.map(c => `<option value="${c}" ${citaForm.servicio===c?'selected':''}>${c}</option>`).join('')}
+  </select></div>`;
+  html += `<div class="admin-row"><select onchange="citaForm.estilista=this.value" style="flex:1; font-family:var(--font-sans); font-size:14px; padding:9px 10px; border-radius:6px; border:1px solid var(--line);">
+    <option value="">¿Quién te atiende?</option>
+    ${ESTILISTAS.map(e => `<option value="${e}" ${citaForm.estilista===e?'selected':''}>${e}</option>`).join('')}
   </select></div>`;
   html += `</div>`;
 
@@ -680,6 +715,20 @@ function renderReservar(){
     if(citaError) html += `<div class="pin-error" style="text-align:left; margin-top:10px;">${citaError}</div>`;
     if(citaConfirmMsg) html += `<div style="font-family:var(--font-mono); font-size:13px; color:#3a9d5d; margin-top:10px;">Cita registrada correctamente.</div>`;
     html += `<button class="role-btn" style="margin-top:16px; text-align:center;" onclick="submitCita()">Confirmar reserva</button>`;
+
+    html += `<div class="section-title">Citas registradas este día</div>`;
+    if(citaListaDia.length === 0){
+      html += `<div class="empty">Aún no hay citas registradas para este día.</div>`;
+    } else {
+      html += `<div class="roll">`;
+      citaListaDia.forEach(c => {
+        html += `<div class="ticket">
+          <div class="t-row1"><span class="t-service">${c.hora} - ${c.servicio}</span></div>
+          <div class="t-row2"><span>${c.nombre}${c.telefono ? ' · '+c.telefono : ''}</span><span>${c.estilista || ''}</span></div>
+        </div>`;
+      });
+      html += `</div>`;
+    }
   }
 
   app.innerHTML = html;
@@ -786,6 +835,12 @@ function renderCitaEditForm(c){
       </select>
     </div>
     <div class="admin-row">
+      <select onchange="citaEditPatch('${c.id}','estilista',this.value)" style="flex:1; padding:9px 10px; border-radius:6px; border:1px solid var(--line);">
+        <option value="">Sin asignar</option>
+        ${ESTILISTAS.map(s => `<option value="${s}" ${s===c.estilista?'selected':''}>${s}</option>`).join('')}
+      </select>
+    </div>
+    <div class="admin-row">
       <input type="date" value="${c.fecha}" onchange="citaEditPatch('${c.id}','fecha',this.value)" style="flex:1;">
       <select onchange="citaEditPatch('${c.id}','hora',this.value)" style="flex:1; padding:9px 10px; border-radius:6px; border:1px solid var(--line);">
         ${horasDelDia(new Date(c.fecha + "T00:00:00")).map(h => `<option value="${h}" ${h===c.hora?'selected':''}>${h}</option>`).join('')}
@@ -860,7 +915,7 @@ function renderAgendaFromCache(){
             html += renderCitaEditForm(c);
           } else {
             html += `<div class="t-row2" style="margin-top:8px; align-items:center;">
-              <span>${c.nombre} - ${c.servicio}${c.telefono ? ' - '+c.telefono : ''}</span>
+              <span>${c.nombre} - ${c.servicio}${c.telefono ? ' - '+c.telefono : ''}${c.estilista ? ' - '+c.estilista : ''}</span>
               <span>
                 <button class="icon-btn" onclick="agendaEditingId='${c.id}'; renderAgendaFromCache();">editar</button>
                 <button class="icon-btn" onclick="cancelarCita('${c.id}')">cancelar</button>
@@ -976,6 +1031,42 @@ function removeHorarioRango(dias, idx){
   dias.forEach(d => { HORARIOS[d] = { ...HORARIOS[d], rangos: HORARIOS[d].rangos.filter((_,i)=>i!==idx) }; });
   dias.forEach(d => sb.from('horarios').update({ rangos: HORARIOS[d].rangos }).eq('dia', d).then(()=>{}));
   renderDatosFromCache();
+}
+let newEstilistaName = "";
+let estilistaPendingDelete = null;
+async function addEstilista(){
+  const name = (newEstilistaName || "").trim();
+  if(!name || ESTILISTAS.includes(name)) return;
+  const { data, error } = await sb.from('estilistas').insert({ nombre: name }).select().single();
+  if(!error && data){ ESTILISTAS.push(name); }
+  newEstilistaName = "";
+  renderDatosFromCache();
+}
+function updateNewEstilistaName(v){ newEstilistaName = v; }
+function askRemoveEstilista(name){ estilistaPendingDelete = (estilistaPendingDelete === name) ? null : name; renderDatosFromCache(); }
+async function confirmRemoveEstilista(name){
+  await sb.from('estilistas').delete().eq('nombre', name);
+  ESTILISTAS = ESTILISTAS.filter(e => e !== name);
+  estilistaPendingDelete = null;
+  renderDatosFromCache();
+}
+function renderEstilistasEditor(){
+  let html = `<div class="section-title">Estilistas</div><div class="admin-card">`;
+  html += `<div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">`;
+  ESTILISTAS.forEach(name => {
+    html += `<span style="display:flex; align-items:center; gap:6px; background:var(--paper); border:1px solid var(--line); border-radius:4px; padding:5px 8px; font-size:12px; font-family:var(--font-mono);">
+      ${name}
+      ${estilistaPendingDelete === name
+        ? `<button onclick="confirmRemoveEstilista('${name.replace(/'/g,"\\'")}')" style="background:none; border:none; color:var(--stamp-dark); padding:0; cursor:pointer; font-size:11px; text-decoration:underline;">confirmar</button>`
+        : `<button onclick="askRemoveEstilista('${name.replace(/'/g,"\\'")}')" style="background:none; border:none; color:var(--stamp-dark); padding:0; cursor:pointer; font-size:14px; line-height:1;">&times;</button>`}
+    </span>`;
+  });
+  html += `</div>`;
+  html += `<div class="new-cat-form">
+    <input type="text" placeholder="Nombre del estilista" value="${newEstilistaName}" oninput="updateNewEstilistaName(this.value)">
+    <button onclick="addEstilista()">Agregar</button>
+  </div></div>`;
+  return html;
 }
 function renderHorariosEditor(){
   let html = `<div class="section-title">Horarios de atención</div>`;
@@ -1123,6 +1214,7 @@ function renderDatosFromCache(){
     <span class="live-dot"><span></span>en vivo</span>
     <button class="refresh" onclick="renderDatos()">Actualizar</button></div>`;
 
+  html += renderEstilistasEditor();
   html += renderHorariosEditor();
   html += renderPinEditor();
   html += renderCitasBulkDelete();
@@ -1253,7 +1345,7 @@ function setupRealtime(){
     .on('postgres_changes', { event: '*', schema: 'public', table: 'citas' }, () => {
       const view = currentView();
       if(view === 'agenda') renderAgenda();
-      else if(view === 'reservar'){ loadCitasCounts(citaForm.fecha).then(c => { citaSlotCounts = c; renderReservar(); }); }
+      else if(view === 'reservar'){ loadCitasDia(citaForm.fecha).then(lista => { citaListaDia = lista; citaSlotCounts = contarPorHora(lista); renderReservar(); }); }
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'horarios' }, () => {
       loadHorarios().then(() => {
@@ -1295,6 +1387,7 @@ async function boot(){
   }
   if(!SERVICES) await loadServices();
   if(!HORARIOS) await loadHorarios();
+  if(!ESTILISTAS) await loadEstilistas();
   setupRealtime();
 
   let view = currentView();
@@ -1321,7 +1414,8 @@ async function boot(){
   } else if(view === 'agenda'){
     await renderAgenda();
   } else if(view === 'reservar'){
-    citaSlotCounts = await loadCitasCounts(citaForm.fecha);
+    citaListaDia = await loadCitasDia(citaForm.fecha);
+    citaSlotCounts = contarPorHora(citaListaDia);
     renderReservar();
   }
 }
