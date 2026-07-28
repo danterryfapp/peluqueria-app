@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
-<title>Peluqueria Marco Antonio - Registro y Panel</title>
+<title>Peluqueria Marco Antonio - Registro, Agenda y Panel</title>
 
 <link rel="icon" type="image/png" href="https://www.peluqueriamarcoantonio.es/images/logo.png">
 <link rel="shortcut icon" type="image/png" href="https://www.peluqueriamarcoantonio.es/images/logo.png">
@@ -42,7 +42,7 @@ body{
   box-shadow: 0 2px 10px rgba(0,0,0,0.25);
 }
 .topbar h1{font-family: var(--font-display); font-size: 24px; letter-spacing: 1px; margin:0; font-weight:400;}
-.nav-tabs{display:flex; gap:6px; align-items:center;}
+.nav-tabs{display:flex; gap:6px; align-items:center; flex-wrap:wrap;}
 .nav-tabs button{
   font-family: var(--font-mono); font-size:11px; letter-spacing:1px; text-transform:uppercase;
   background: transparent; color: var(--paper); border: 1px solid var(--paper); border-radius:999px;
@@ -66,6 +66,7 @@ body{
 .opt-btn.length{display:flex; justify-content:space-between; align-items:baseline; border-color: var(--brass);}
 .opt-btn.length .price{font-family: var(--font-mono); font-weight:600; font-size:17px; color: var(--stamp-dark);}
 .opt-btn.length:active{background: var(--brass); border-color: var(--brass);}
+.opt-btn:disabled{opacity:0.4; cursor:not-allowed;}
 .back-link{font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); background:none; border:none; cursor:pointer; padding: 4px 2px 0; text-decoration: underline;}
 .tickets-head{display:flex; justify-content:space-between; align-items:flex-end; margin-top: 30px; padding: 0 2px;}
 .tickets-head h2{font-family: var(--font-display); font-size:22px; font-weight:400; letter-spacing:0.5px; margin:0;}
@@ -141,9 +142,10 @@ body{
 .admin-card{background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:14px;}
 .admin-card-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;}
 .admin-card-head h3{font-family: var(--font-display); font-weight:400; font-size:20px; margin:0;}
-.admin-row{display:flex; gap:8px; align-items:center; margin-bottom:8px;}
+.admin-row{display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap;}
 .admin-row input[type="text"]{flex:2; font-family: var(--font-sans); font-size:14px; padding:9px 10px; border-radius:6px; border:1px solid var(--line);}
 .admin-row input[type="number"]{flex:1; font-family: var(--font-mono); font-size:14px; padding:9px 10px; border-radius:6px; border:1px solid var(--line);}
+.admin-row input[type="date"], .admin-row input[type="month"], .admin-row input[type="time"]{font-family: var(--font-mono); font-size:13px; padding:9px 10px; border-radius:6px; border:1px solid var(--line);}
 .icon-btn{background:none; border:none; color: var(--ink-soft); cursor:pointer; font-family: var(--font-mono); font-size:11px; text-decoration:underline; padding:4px;}
 .icon-btn.danger{color: var(--stamp-dark);}
 .add-row-btn{font-family: var(--font-mono); font-size:12px; background: var(--paper-dark); border:1px dashed var(--ink-soft); border-radius:6px; padding:8px 12px; cursor:pointer; width:100%; margin-top:4px;}
@@ -168,13 +170,10 @@ const SUPABASE_URL = "https://mstzfxwgingtzwmddzqm.supabase.co";
 const SUPABASE_KEY = "sb_publishable_Tu1h6_2LIle6lV5VuGX-PA_ALiNSy6w";
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-/* ---------- Configuracion de acceso ----------
-   PINES (cambialos aqui mismo si quieres otros):
-   Encargado: 2026
-   Administrador: 9821
---------------------------------------------------- */
+/* ---------- Configuracion de acceso (valores por defecto, luego se cargan/editan desde la tabla configuracion) ---------- */
 const PIN_ENCARGADO = "2026";
 const PIN_ADMIN = "9821";
+let CONFIG = { pin_encargado: PIN_ENCARGADO, pin_admin: PIN_ADMIN };
 
 const DEFAULT_SERVICES = {
   "Peinar": [
@@ -205,7 +204,27 @@ const DEFAULT_SERVICES = {
 };
 const STYLISTS = ["Marta Cimas", "Raquel Riolobos", "Marco Antonio"];
 
+/* ---------- Configuracion de horarios de atencion ---------- */
+const DEFAULT_HORARIOS = {
+  1: {abierto:true, rangos:[["10:00","14:00"],["16:30","20:00"]]},
+  2: {abierto:true, rangos:[["10:00","14:00"],["16:30","20:00"]]},
+  3: {abierto:true, rangos:[["10:00","14:00"],["16:30","20:00"]]},
+  4: {abierto:true, rangos:[["10:00","14:00"],["16:30","20:00"]]},
+  5: {abierto:true, rangos:[["09:30","20:00"]]},
+  6: {abierto:true, rangos:[["09:00","14:00"]]},
+  0: {abierto:false, rangos:[]}
+};
+const DAY_GROUPS_HORARIO = [
+  {label:"Lunes a Jueves", dias:[1,2,3,4]},
+  {label:"Viernes", dias:[5]},
+  {label:"Sábado", dias:[6]},
+  {label:"Domingo", dias:[0]}
+];
+const DIAS_CORTOS = ["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
+const MAX_CITAS_SLOT = 4;
+
 let SERVICES = null;
+let HORARIOS = null;
 let appRole = null;
 let pinTarget = null;
 let pinError = false;
@@ -216,6 +235,13 @@ function localISO(d = new Date()){
   return `${y}-${m}-${day}`;
 }
 function fmt(n){ return n.toFixed(2).replace('.', ','); }
+function getWeekBoundsGeneric(d = new Date()){
+  const day = d.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(d); monday.setDate(d.getDate() + diffToMonday); monday.setHours(0,0,0,0);
+  const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6); sunday.setHours(23,59,59,999);
+  return {start: monday, end: sunday};
+}
 
 /* ---------- Servicios (tabla: servicios) ---------- */
 async function loadServices(){
@@ -240,21 +266,69 @@ async function seedServicesTable(){
   await loadServices();
 }
 
+/* ---------- Horarios (tabla: horarios) ---------- */
+async function loadHorarios(){
+  const { data, error } = await sb.from('horarios').select('*');
+  if(error){ HORARIOS = JSON.parse(JSON.stringify(DEFAULT_HORARIOS)); return; }
+  if(!data || data.length === 0){ await seedHorarios(); return; }
+  HORARIOS = {};
+  data.forEach(row => { HORARIOS[row.dia] = { abierto: row.abierto, rangos: row.rangos || [] }; });
+}
+async function seedHorarios(){
+  const rows = Object.entries(DEFAULT_HORARIOS).map(([dia, cfg]) => ({ dia: Number(dia), abierto: cfg.abierto, rangos: cfg.rangos }));
+  await sb.from('horarios').insert(rows);
+  await loadHorarios();
+}
+function horasEntre(inicio, fin){
+  const out = [];
+  let [h,m] = inicio.split(':').map(Number);
+  const [eh,em] = fin.split(':').map(Number);
+  while(h < eh || (h===eh && m<em)){
+    out.push(`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`);
+    m += 30; if(m>=60){ m-=60; h+=1; }
+  }
+  return out;
+}
+function horasDelDia(fecha){
+  const dia = fecha.getDay();
+  const cfg = HORARIOS[dia];
+  if(!cfg || !cfg.abierto) return [];
+  return cfg.rangos.flatMap(([i,f]) => horasEntre(i,f));
+}
+
+/* ---------- Configuracion (tabla: configuracion, para los PIN) ---------- */
+async function loadConfig(){
+  const { data, error } = await sb.from('configuracion').select('*');
+  if(error || !data || data.length === 0){ await seedConfig(); return; }
+  data.forEach(row => { CONFIG[row.clave] = row.valor; });
+}
+async function seedConfig(){
+  await sb.from('configuracion').insert([
+    { clave:'pin_encargado', valor: PIN_ENCARGADO },
+    { clave:'pin_admin', valor: PIN_ADMIN }
+  ]);
+  await loadConfig();
+}
+loadConfig();
+
 /* ---------- Router ---------- */
 function currentView(){
   const h = (location.hash || "").replace('#','').toLowerCase();
   if(h === 'panel' || h === 'dashboard') return 'panel';
   if(h === 'servicios' || h === 'admin') return 'servicios';
   if(h === 'datos' || h === 'database') return 'datos';
+  if(h === 'agenda') return 'agenda';
+  if(h === 'reservar' || h === 'citas') return 'reservar';
   return 'registro';
 }
 function setView(v){ location.hash = v; boot(); }
 window.addEventListener('hashchange', boot);
 
 function allowedViews(){
+  if(appRole === 'cliente') return ['reservar'];
   if(appRole === 'estilista') return ['registro'];
-  if(appRole === 'encargado') return ['registro','panel'];
-  if(appRole === 'administrador') return ['registro','panel','servicios','datos'];
+  if(appRole === 'encargado') return ['registro','panel','agenda'];
+  if(appRole === 'administrador') return ['registro','panel','agenda','servicios','datos'];
   return [];
 }
 
@@ -351,13 +425,6 @@ function renderRegistro(){
 }
 
 /* ---------- Panel / dashboard ---------- */
-function getWeekBounds(d = new Date()){
-  const day = d.getDay();
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  const monday = new Date(d); monday.setDate(d.getDate() + diffToMonday); monday.setHours(0,0,0,0);
-  const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6); sunday.setHours(23,59,59,999);
-  return {start: monday, end: sunday};
-}
 async function renderPanel(){
   const app = document.getElementById('app');
   app.innerHTML = `<div class="empty">Cargando datos...</div>`;
@@ -385,7 +452,7 @@ function renderPanelData(all){
 
   const now = new Date();
   const todayStr = localISO(now);
-  const {start: weekStart, end: weekEnd} = getWeekBounds(now);
+  const {start: weekStart, end: weekEnd} = getWeekBoundsGeneric(now);
   const monthPrefix = todayStr.slice(0,7);
 
   const today = all.filter(r => r.date === todayStr);
@@ -445,6 +512,372 @@ function renderPanelData(all){
   app.innerHTML += html;
   document.getElementById('footerNote').textContent =
     `Semana: ${weekStart.toLocaleDateString('es-ES')} a ${weekEnd.toLocaleDateString('es-ES')} - Mes: ${now.toLocaleDateString('es-ES', {month:'long', year:'numeric'})}`;
+}
+
+/* ---------- Reservar cita (vista publica para clientes) ---------- */
+let citaForm = { nombre:"", telefono:"", servicio:"", fecha: localISO(), hora:"" };
+let citaSlotCounts = {};
+let citaError = "";
+let citaConfirmMsg = false;
+let citaVista = "dia"; // 'dia' | 'semana' | 'mes'
+let citaCursorSemana = new Date();
+let citaCursorMes = new Date();
+let citaRangoCache = {};
+
+function startOfWeekJS(d){ const r = new Date(d); const day = (r.getDay()+6)%7; r.setDate(r.getDate()-day); r.setHours(0,0,0,0); return r; }
+function addDaysJS(d, n){ const r = new Date(d); r.setDate(r.getDate()+n); return r; }
+
+async function loadCitasCounts(fecha){
+  const { data, error } = await sb.from('citas').select('hora').eq('fecha', fecha).eq('estado','confirmada');
+  const counts = {};
+  if(!error){ (data||[]).forEach(r => { counts[r.hora] = (counts[r.hora]||0) + 1; }); }
+  return counts;
+}
+async function cargarRangoCitas(fechaIni, fechaFin){
+  const { data, error } = await sb.from('citas').select('fecha,hora').eq('estado','confirmada').gte('fecha', fechaIni).lte('fecha', fechaFin);
+  const map = {};
+  if(!error){ (data||[]).forEach(r => { if(!map[r.fecha]) map[r.fecha] = {}; map[r.fecha][r.hora] = (map[r.fecha][r.hora]||0) + 1; }); }
+  return map;
+}
+function diasLibresDeFecha(fecha, rango){
+  const horas = horasDelDia(new Date(fecha + "T00:00:00"));
+  if(horas.length === 0) return { cerrado:true, libres:0, total:0 };
+  const counts = (rango && rango[fecha]) || {};
+  let libres = 0;
+  horas.forEach(h => { const c = counts[h]||0; libres += Math.max(0, MAX_CITAS_SLOT - c); });
+  return { cerrado:false, libres, total: horas.length * MAX_CITAS_SLOT };
+}
+async function cambiarCitaVista(v){
+  citaVista = v;
+  if(v === 'dia'){ citaSlotCounts = await loadCitasCounts(citaForm.fecha); renderReservar(); }
+  else if(v === 'semana'){ await cargarSemanaReservar(); }
+  else if(v === 'mes'){ await cargarMesReservar(); }
+}
+async function cargarSemanaReservar(){
+  const start = startOfWeekJS(citaCursorSemana);
+  const end = addDaysJS(start, 6);
+  citaRangoCache = await cargarRangoCitas(localISO(start), localISO(end));
+  renderReservar();
+}
+function shiftSemanaReservar(delta){ citaCursorSemana = addDaysJS(citaCursorSemana, delta*7); cargarSemanaReservar(); }
+async function cargarMesReservar(){
+  const y = citaCursorMes.getFullYear(), m = citaCursorMes.getMonth();
+  const first = new Date(y, m, 1), last = new Date(y, m+1, 0);
+  citaRangoCache = await cargarRangoCitas(localISO(first), localISO(last));
+  renderReservar();
+}
+function shiftMesReservar(delta){ citaCursorMes = new Date(citaCursorMes.getFullYear(), citaCursorMes.getMonth()+delta, 1); cargarMesReservar(); }
+function elegirFechaReservar(fechaISO){
+  citaForm.fecha = fechaISO; citaForm.hora = ""; citaVista = "dia";
+  loadCitasCounts(fechaISO).then(c => { citaSlotCounts = c; renderReservar(); });
+}
+function renderReservarTabs(activo){
+  return `<div style="display:flex; gap:6px; margin-bottom:12px;">
+    ${['dia','semana','mes'].map(v => `<button class="icon-btn" style="text-decoration:none; border:1px solid var(--line); border-radius:999px; padding:6px 14px; ${activo===v?'background:var(--ink); color:var(--paper);':''}" onclick="cambiarCitaVista('${v}')">${v.charAt(0).toUpperCase()+v.slice(1)}</button>`).join('')}
+  </div>`;
+}
+function htmlSemanaReservar(){
+  const start = startOfWeekJS(citaCursorSemana);
+  let html = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <button class="icon-btn" onclick="shiftSemanaReservar(-1)">&lsaquo; semana anterior</button>
+    <span style="font-family:var(--font-mono); font-size:12px;">${start.toLocaleDateString('es-ES',{day:'numeric',month:'short'})} - ${addDaysJS(start,6).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}</span>
+    <button class="icon-btn" onclick="shiftSemanaReservar(1)">semana siguiente &rsaquo;</button>
+  </div><div class="grid single">`;
+  for(let i=0;i<7;i++){
+    const d = addDaysJS(start, i);
+    const iso = localISO(d);
+    const info = diasLibresDeFecha(iso, citaRangoCache);
+    html += `<button class="opt-btn cat" ${info.cerrado?'disabled':''} onclick="elegirFechaReservar('${iso}')">
+      <span class="n" style="text-transform:capitalize;">${d.toLocaleDateString('es-ES',{weekday:'long', day:'numeric', month:'short'})}</span>
+      <span class="c">${info.cerrado ? 'Cerrado' : info.libres + ' horas libres'}</span></button>`;
+  }
+  html += `</div>`;
+  return html;
+}
+function htmlMesReservar(){
+  const y = citaCursorMes.getFullYear(), m = citaCursorMes.getMonth();
+  const first = new Date(y, m, 1);
+  const startOffset = (first.getDay()+6)%7;
+  const daysInMonth = new Date(y, m+1, 0).getDate();
+  let html = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <button class="icon-btn" onclick="shiftMesReservar(-1)">&lsaquo; mes anterior</button>
+    <span style="font-family:var(--font-mono); font-size:12px; text-transform:capitalize;">${citaCursorMes.toLocaleDateString('es-ES',{month:'long', year:'numeric'})}</span>
+    <button class="icon-btn" onclick="shiftMesReservar(1)">mes siguiente &rsaquo;</button>
+  </div>`;
+  html += `<div style="display:grid; grid-template-columns:repeat(7,1fr); gap:4px; font-family:var(--font-mono); font-size:10px; color:var(--ink-soft); text-align:center; margin-bottom:4px;">
+    ${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(d=>`<div>${d}</div>`).join('')}</div>`;
+  html += `<div style="display:grid; grid-template-columns:repeat(7,1fr); gap:4px;">`;
+  for(let i=0;i<startOffset;i++) html += `<div></div>`;
+  for(let day=1; day<=daysInMonth; day++){
+    const d = new Date(y, m, day);
+    const iso = localISO(d);
+    const info = diasLibresDeFecha(iso, citaRangoCache);
+    html += `<button ${info.cerrado?'disabled':''} onclick="elegirFechaReservar('${iso}')" style="aspect-ratio:1; border-radius:6px; border:1px solid var(--line); background:${info.cerrado?'var(--paper-dark)':'#fff'}; font-family:var(--font-mono); font-size:11px; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:${info.cerrado?'not-allowed':'pointer'};">
+      <span>${day}</span>${!info.cerrado?`<span style="font-size:9px; color:var(--brass);">${info.libres}h</span>`:''}
+    </button>`;
+  }
+  html += `</div>`;
+  return html;
+}
+async function onCitaFechaChange(v){
+  citaForm.fecha = v; citaForm.hora = "";
+  citaSlotCounts = await loadCitasCounts(v);
+  renderReservar();
+}
+async function submitCita(){
+  citaError = ""; citaConfirmMsg = false;
+  if(!citaForm.nombre.trim()){ citaError = "El nombre es obligatorio."; renderReservar(); return; }
+  if(!citaForm.servicio){ citaError = "Elige un servicio."; renderReservar(); return; }
+  if(!citaForm.hora){ citaError = "Elige una hora disponible."; renderReservar(); return; }
+  const counts = await loadCitasCounts(citaForm.fecha);
+  if((counts[citaForm.hora]||0) >= MAX_CITAS_SLOT){
+    citaError = "Esa hora ya se llenó, elige otra."; citaSlotCounts = counts; renderReservar(); return;
+  }
+  await sb.from('citas').insert({
+    fecha: citaForm.fecha, hora: citaForm.hora, nombre: citaForm.nombre.trim(),
+    telefono: citaForm.telefono.trim(), servicio: citaForm.servicio, estado: 'confirmada'
+  });
+  citaConfirmMsg = true;
+  citaForm.nombre = ""; citaForm.telefono = ""; citaForm.hora = "";
+  citaSlotCounts = await loadCitasCounts(citaForm.fecha);
+  renderReservar();
+}
+function renderReservar(){
+  const app = document.getElementById('app');
+  const cats = Object.keys(SERVICES);
+  let html = `<div class="step-label">Reserva tu cita</div><div class="admin-card">`;
+  html += `<div class="admin-row"><input type="text" placeholder="Nombre y apellido" value="${citaForm.nombre}" oninput="citaForm.nombre=this.value" style="flex:1;"></div>`;
+  html += `<div class="admin-row"><input type="text" placeholder="Teléfono (opcional)" value="${citaForm.telefono}" oninput="citaForm.telefono=this.value" style="flex:1;"></div>`;
+  html += `<div class="admin-row"><select onchange="citaForm.servicio=this.value" style="flex:1; font-family:var(--font-sans); font-size:14px; padding:9px 10px; border-radius:6px; border:1px solid var(--line);">
+    <option value="">Elige un servicio</option>
+    ${cats.map(c => `<option value="${c}" ${citaForm.servicio===c?'selected':''}>${c}</option>`).join('')}
+  </select></div>`;
+  html += `</div>`;
+
+  html += `<div class="step-label">Elige el día y la hora</div>`;
+  html += renderReservarTabs(citaVista);
+
+  if(citaVista === 'semana'){
+    html += htmlSemanaReservar();
+  } else if(citaVista === 'mes'){
+    html += htmlMesReservar();
+  } else {
+    html += `<div class="admin-card"><div class="admin-row"><input type="date" value="${citaForm.fecha}" onchange="onCitaFechaChange(this.value)" style="flex:1;"></div></div>`;
+    const horas = horasDelDia(new Date(citaForm.fecha + "T00:00:00"));
+    if(horas.length === 0){
+      html += `<div class="empty">Cerrado ese día. Elige otra fecha.</div>`;
+    } else {
+      html += `<div class="grid">`;
+      horas.forEach(h => {
+        const count = citaSlotCounts[h] || 0;
+        const full = count >= MAX_CITAS_SLOT;
+        const selected = citaForm.hora === h;
+        html += `<button class="opt-btn length" ${full?'disabled':''} style="${selected?'background:var(--ink); color:var(--paper);':''}" onclick="citaForm.hora='${h}'; renderReservar();">
+          <span>${h}</span><span class="price">${count}/${MAX_CITAS_SLOT}</span></button>`;
+      });
+      html += `</div>`;
+    }
+    if(citaError) html += `<div class="pin-error" style="text-align:left; margin-top:10px;">${citaError}</div>`;
+    if(citaConfirmMsg) html += `<div style="font-family:var(--font-mono); font-size:13px; color:#3a9d5d; margin-top:10px;">Cita registrada correctamente.</div>`;
+    html += `<button class="role-btn" style="margin-top:16px; text-align:center;" onclick="submitCita()">Confirmar reserva</button>`;
+  }
+
+  app.innerHTML = html;
+}
+
+/* ---------- Agenda (encargado y administrador) ---------- */
+let agendaAll = [];
+let agendaDate = new Date();
+let agendaEditingId = null;
+let agendaConfirmDeleteId = null;
+let agendaVista = "dia"; // 'dia' | 'semana' | 'mes'
+let agendaCursorSemana = new Date();
+let agendaCursorMes = new Date();
+
+function shiftAgendaSemana(delta){ agendaCursorSemana = addDaysJS(agendaCursorSemana, delta*7); renderAgendaFromCache(); }
+function shiftAgendaMes(delta){ agendaCursorMes = new Date(agendaCursorMes.getFullYear(), agendaCursorMes.getMonth()+delta, 1); renderAgendaFromCache(); }
+function irADiaAgenda(fechaISO){ agendaDate = new Date(fechaISO + "T00:00:00"); agendaVista = "dia"; renderAgendaFromCache(); }
+function renderAgendaTabs(){
+  return `<div style="display:flex; gap:6px; margin:14px 0 10px;">
+    ${['dia','semana','mes'].map(v => `<button class="icon-btn" style="text-decoration:none; border:1px solid var(--line); border-radius:999px; padding:6px 14px; ${agendaVista===v?'background:var(--ink); color:var(--paper);':''}" onclick="agendaVista='${v}'; renderAgendaFromCache();">${v.charAt(0).toUpperCase()+v.slice(1)}</button>`).join('')}
+  </div>`;
+}
+function htmlAgendaSemana(activos){
+  const start = startOfWeekJS(agendaCursorSemana);
+  let html = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <button class="icon-btn" onclick="shiftAgendaSemana(-1)">&lsaquo; semana anterior</button>
+    <span style="font-family:var(--font-mono); font-size:12px;">${start.toLocaleDateString('es-ES',{day:'numeric',month:'short'})} - ${addDaysJS(start,6).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}</span>
+    <button class="icon-btn" onclick="shiftAgendaSemana(1)">semana siguiente &rsaquo;</button>
+  </div><div class="grid single">`;
+  for(let i=0;i<7;i++){
+    const d = addDaysJS(start, i);
+    const iso = localISO(d);
+    const citasDia = activos.filter(c => c.fecha === iso);
+    html += `<button class="opt-btn cat" onclick="irADiaAgenda('${iso}')">
+      <span class="n" style="text-transform:capitalize;">${d.toLocaleDateString('es-ES',{weekday:'long', day:'numeric', month:'short'})}</span>
+      <span class="c">${citasDia.length} cita${citasDia.length===1?'':'s'}</span></button>`;
+  }
+  html += `</div>`;
+  return html;
+}
+function htmlAgendaMes(activos){
+  const y = agendaCursorMes.getFullYear(), m = agendaCursorMes.getMonth();
+  const first = new Date(y, m, 1);
+  const startOffset = (first.getDay()+6)%7;
+  const daysInMonth = new Date(y, m+1, 0).getDate();
+  let html = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <button class="icon-btn" onclick="shiftAgendaMes(-1)">&lsaquo; mes anterior</button>
+    <span style="font-family:var(--font-mono); font-size:12px; text-transform:capitalize;">${agendaCursorMes.toLocaleDateString('es-ES',{month:'long', year:'numeric'})}</span>
+    <button class="icon-btn" onclick="shiftAgendaMes(1)">mes siguiente &rsaquo;</button>
+  </div>`;
+  html += `<div style="display:grid; grid-template-columns:repeat(7,1fr); gap:4px; font-family:var(--font-mono); font-size:10px; color:var(--ink-soft); text-align:center; margin-bottom:4px;">
+    ${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(d=>`<div>${d}</div>`).join('')}</div>`;
+  html += `<div style="display:grid; grid-template-columns:repeat(7,1fr); gap:4px;">`;
+  for(let i=0;i<startOffset;i++) html += `<div></div>`;
+  for(let day=1; day<=daysInMonth; day++){
+    const d = new Date(y, m, day);
+    const iso = localISO(d);
+    const citasDia = activos.filter(c => c.fecha === iso);
+    html += `<button onclick="irADiaAgenda('${iso}')" style="aspect-ratio:1; border-radius:6px; border:1px solid var(--line); background:#fff; font-family:var(--font-mono); font-size:11px; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer;">
+      <span>${day}</span>${citasDia.length>0?`<span style="font-size:9px; color:var(--brass);">${citasDia.length} cita${citasDia.length===1?'':'s'}</span>`:''}
+    </button>`;
+  }
+  html += `</div>`;
+  return html;
+}
+
+async function renderAgenda(){
+  const app = document.getElementById('app');
+  app.innerHTML = `<div class="empty">Cargando agenda...</div>`;
+  const { data, error } = await sb.from('citas').select('*');
+  agendaAll = error ? [] : data;
+  renderAgendaFromCache();
+}
+function shiftAgendaDay(delta){
+  agendaDate = new Date(agendaDate); agendaDate.setDate(agendaDate.getDate() + delta);
+  renderAgendaFromCache();
+}
+function setAgendaDate(v){ agendaDate = new Date(v + "T00:00:00"); renderAgendaFromCache(); }
+async function citaEditPatch(id, field, value){
+  const cita = agendaAll.find(c => c.id === id);
+  if(!cita) return;
+  cita[field] = value;
+  await sb.from('citas').update({ [field]: value }).eq('id', id);
+  renderAgendaFromCache();
+}
+async function cancelarCita(id){
+  await sb.from('citas').update({ estado:'cancelada' }).eq('id', id);
+  const c = agendaAll.find(x => x.id === id); if(c) c.estado = 'cancelada';
+  renderAgendaFromCache();
+}
+async function eliminarCita(id){
+  await sb.from('citas').delete().eq('id', id);
+  agendaAll = agendaAll.filter(c => c.id !== id);
+  agendaConfirmDeleteId = null;
+  renderAgendaFromCache();
+}
+function renderCitaEditForm(c){
+  return `<div style="margin-top:8px; padding:10px; background:var(--paper); border-radius:6px;">
+    <div class="admin-row"><input type="text" value="${c.nombre}" onchange="citaEditPatch('${c.id}','nombre',this.value)" placeholder="Nombre"></div>
+    <div class="admin-row"><input type="text" value="${c.telefono||''}" onchange="citaEditPatch('${c.id}','telefono',this.value)" placeholder="Teléfono"></div>
+    <div class="admin-row">
+      <select onchange="citaEditPatch('${c.id}','servicio',this.value)" style="flex:1; padding:9px 10px; border-radius:6px; border:1px solid var(--line);">
+        ${Object.keys(SERVICES).map(s => `<option value="${s}" ${s===c.servicio?'selected':''}>${s}</option>`).join('')}
+      </select>
+    </div>
+    <div class="admin-row">
+      <input type="date" value="${c.fecha}" onchange="citaEditPatch('${c.id}','fecha',this.value)" style="flex:1;">
+      <select onchange="citaEditPatch('${c.id}','hora',this.value)" style="flex:1; padding:9px 10px; border-radius:6px; border:1px solid var(--line);">
+        ${horasDelDia(new Date(c.fecha + "T00:00:00")).map(h => `<option value="${h}" ${h===c.hora?'selected':''}>${h}</option>`).join('')}
+      </select>
+    </div>
+    <button class="icon-btn" onclick="agendaEditingId=null; renderAgendaFromCache();">cerrar</button>
+  </div>`;
+}
+function renderAgendaFromCache(){
+  const app = document.getElementById('app');
+  const activos = agendaAll.filter(c => c.estado === 'confirmada');
+  const todayStr = localISO();
+  const {start: weekStart, end: weekEnd} = getWeekBoundsGeneric();
+  const monthPrefix = todayStr.slice(0,7);
+  const countToday = activos.filter(c => c.fecha === todayStr).length;
+  const countWeek = activos.filter(c => { const d = new Date(c.fecha + "T12:00:00"); return d >= weekStart && d <= weekEnd; }).length;
+  const countMonth = activos.filter(c => c.fecha.startsWith(monthPrefix)).length;
+
+  let html = `<div style="display:flex; justify-content:space-between; align-items:center; margin-top:12px;">
+    <span class="live-dot"><span></span>en vivo</span>
+    <button class="refresh" onclick="renderAgenda()">Actualizar</button></div>`;
+
+  html += `<div class="kpi-row">
+    <div class="stamp-card"><div class="label">Citas hoy</div><div class="amount">${countToday}</div></div>
+    <div class="stamp-card"><div class="label">Esta semana</div><div class="amount">${countWeek}</div></div>
+    <div class="stamp-card"><div class="label">Este mes</div><div class="amount">${countMonth}</div></div>
+  </div>`;
+
+  html += `<div class="section-title">Citas por día - semana actual</div><div class="top-services">`;
+  const weekCounts = [];
+  for(let i=0;i<7;i++){
+    const d = new Date(weekStart); d.setDate(weekStart.getDate()+i);
+    weekCounts.push(activos.filter(c => c.fecha === localISO(d)).length);
+  }
+  const weekMax = Math.max(1, ...weekCounts);
+  for(let i=0;i<7;i++){
+    const d = new Date(weekStart); d.setDate(weekStart.getDate()+i);
+    html += `<div class="top-service-row"><span class="rank" style="width:auto; font-family:var(--font-mono); font-size:12px;">${DIAS_CORTOS[d.getDay()]}</span>
+      <div style="flex:1"><div class="bar-wrap"><div class="bar" style="width:${(weekCounts[i]/weekMax*100).toFixed(0)}%"></div></div></div>
+      <span class="count">${weekCounts[i]}</span></div>`;
+  }
+  html += `</div>`;
+
+  html += renderAgendaTabs();
+
+  if(agendaVista === 'semana'){
+    html += htmlAgendaSemana(activos);
+  } else if(agendaVista === 'mes'){
+    html += htmlAgendaMes(activos);
+  } else {
+    html += `<div class="step-label" style="display:flex; justify-content:space-between; align-items:center;">
+      <span>Agenda del día</span>
+      <span><button class="icon-btn" onclick="shiftAgendaDay(-1)">&lsaquo; anterior</button>
+      <button class="icon-btn" onclick="shiftAgendaDay(1)">siguiente &rsaquo;</button></span></div>`;
+    html += `<input type="date" value="${localISO(agendaDate)}" onchange="setAgendaDate(this.value)" style="margin-bottom:10px; width:100%;">`;
+
+    const horas = horasDelDia(agendaDate);
+    const isoAgenda = localISO(agendaDate);
+    if(horas.length === 0){
+      html += `<div class="empty">Día cerrado.</div>`;
+    } else {
+      horas.forEach(h => {
+        const citasSlot = agendaAll.filter(c => c.fecha===isoAgenda && c.hora===h && c.estado==='confirmada');
+        const canceladas = agendaAll.filter(c => c.fecha===isoAgenda && c.hora===h && c.estado==='cancelada');
+        html += `<div class="ticket" style="border-radius:8px;">
+          <div class="t-row1"><span class="t-service">${h}</span><span class="t-price">${citasSlot.length}/${MAX_CITAS_SLOT}</span></div>`;
+        if(citasSlot.length === 0){
+          html += `<div style="font-family:var(--font-mono); font-size:12px; color:var(--ink-soft); margin-top:6px;">Sin citas.</div>`;
+        }
+        citasSlot.forEach(c => {
+          if(agendaEditingId === c.id){
+            html += renderCitaEditForm(c);
+          } else {
+            html += `<div class="t-row2" style="margin-top:8px; align-items:center;">
+              <span>${c.nombre} - ${c.servicio}${c.telefono ? ' - '+c.telefono : ''}</span>
+              <span>
+                <button class="icon-btn" onclick="agendaEditingId='${c.id}'; renderAgendaFromCache();">editar</button>
+                <button class="icon-btn" onclick="cancelarCita('${c.id}')">cancelar</button>
+                ${agendaConfirmDeleteId===c.id
+                  ? `<button class="icon-btn danger" onclick="eliminarCita('${c.id}')">confirmar</button>`
+                  : `<button class="icon-btn danger" onclick="agendaConfirmDeleteId='${c.id}'; renderAgendaFromCache();">eliminar</button>`}
+              </span></div>`;
+          }
+        });
+        if(canceladas.length > 0){
+          html += `<div style="font-family:var(--font-mono); font-size:11px; color:var(--ink-soft); margin-top:6px;">Canceladas: ${canceladas.map(c => `${c.nombre} (${c.servicio})`).join(', ')}</div>`;
+        }
+        html += `</div>`;
+      });
+    }
+  }
+  app.innerHTML = html;
 }
 
 /* ---------- Editor de servicios (solo administrador) ---------- */
@@ -521,6 +954,123 @@ function renderAdmin(){
   app.innerHTML = html;
 }
 
+/* ---------- Horarios de atencion (solo administrador) ---------- */
+function toggleHorarioAbierto(dias, abierto){
+  dias.forEach(d => { HORARIOS[d] = { ...HORARIOS[d], abierto }; });
+  renderDatosFromCache();
+  dias.forEach(d => sb.from('horarios').update({ abierto }).eq('dia', d).then(()=>{}));
+}
+function updateHorarioRango(dias, idx, campo, valor){
+  dias.forEach(d => {
+    const rangos = HORARIOS[d].rangos.map((r,i) => i===idx ? (campo==='inicio' ? [valor, r[1]] : [r[0], valor]) : r);
+    HORARIOS[d] = { ...HORARIOS[d], rangos };
+  });
+  dias.forEach(d => sb.from('horarios').update({ rangos: HORARIOS[d].rangos }).eq('dia', d).then(()=>{}));
+}
+function addHorarioRango(dias){
+  dias.forEach(d => { HORARIOS[d] = { ...HORARIOS[d], rangos: [...HORARIOS[d].rangos, ["09:00","13:00"]] }; });
+  dias.forEach(d => sb.from('horarios').update({ rangos: HORARIOS[d].rangos }).eq('dia', d).then(()=>{}));
+  renderDatosFromCache();
+}
+function removeHorarioRango(dias, idx){
+  dias.forEach(d => { HORARIOS[d] = { ...HORARIOS[d], rangos: HORARIOS[d].rangos.filter((_,i)=>i!==idx) }; });
+  dias.forEach(d => sb.from('horarios').update({ rangos: HORARIOS[d].rangos }).eq('dia', d).then(()=>{}));
+  renderDatosFromCache();
+}
+function renderHorariosEditor(){
+  let html = `<div class="section-title">Horarios de atención</div>`;
+  DAY_GROUPS_HORARIO.forEach(group => {
+    const cfg = HORARIOS[group.dias[0]];
+    html += `<div class="admin-card">
+      <div class="admin-card-head"><h3 style="font-size:16px;">${group.label}</h3>
+        <label style="font-family:var(--font-mono); font-size:12px; display:flex; align-items:center; gap:6px;">
+          <input type="checkbox" ${cfg.abierto?'checked':''} onchange="toggleHorarioAbierto(${JSON.stringify(group.dias)}, this.checked)"> Abierto
+        </label>
+      </div>`;
+    if(cfg.abierto){
+      cfg.rangos.forEach((r,i) => {
+        html += `<div class="admin-row">
+          <input type="time" value="${r[0]}" onchange="updateHorarioRango(${JSON.stringify(group.dias)}, ${i}, 'inicio', this.value)">
+          <span style="font-family:var(--font-mono); font-size:12px;">a</span>
+          <input type="time" value="${r[1]}" onchange="updateHorarioRango(${JSON.stringify(group.dias)}, ${i}, 'fin', this.value)">
+          ${cfg.rangos.length>1 ? `<button class="icon-btn danger" onclick="removeHorarioRango(${JSON.stringify(group.dias)}, ${i})">quitar</button>` : ''}
+        </div>`;
+      });
+      html += `<button class="add-row-btn" onclick="addHorarioRango(${JSON.stringify(group.dias)})">+ Agregar tramo horario</button>`;
+    }
+    html += `</div>`;
+  });
+  return html;
+}
+
+/* ---------- Contraseñas de acceso (solo administrador) ---------- */
+let newManagerPin = "";
+let newAdminPin = "";
+let pinSavedMsg = "";
+async function guardarPin(clave){
+  const valor = clave === 'pin_encargado' ? newManagerPin.trim() : newAdminPin.trim();
+  if(!valor) return;
+  await sb.from('configuracion').upsert({ clave, valor });
+  CONFIG[clave] = valor;
+  if(clave === 'pin_encargado') newManagerPin = ""; else newAdminPin = "";
+  pinSavedMsg = "PIN actualizado.";
+  renderDatosFromCache();
+  setTimeout(() => { pinSavedMsg = ""; }, 2500);
+}
+function renderPinEditor(){
+  return `<div class="section-title">Contraseñas de acceso</div>
+  <div class="admin-card">
+    <div class="admin-card-head"><h3 style="font-size:16px;">PIN Encargado</h3></div>
+    <div class="admin-row"><input type="text" placeholder="Nuevo PIN" value="${newManagerPin}" oninput="newManagerPin=this.value" style="flex:2;">
+    <button class="add-row-btn" style="width:auto; margin-top:0;" onclick="guardarPin('pin_encargado')">Guardar</button></div>
+  </div>
+  <div class="admin-card">
+    <div class="admin-card-head"><h3 style="font-size:16px;">PIN Administrador</h3></div>
+    <div class="admin-row"><input type="text" placeholder="Nuevo PIN" value="${newAdminPin}" oninput="newAdminPin=this.value" style="flex:2;">
+    <button class="add-row-btn" style="width:auto; margin-top:0;" onclick="guardarPin('pin_admin')">Guardar</button></div>
+  </div>
+  ${pinSavedMsg ? `<div style="font-family:var(--font-mono); font-size:12px; color:#3a9d5d;">${pinSavedMsg}</div>` : ''}`;
+}
+
+/* ---------- Eliminar citas en bloque (solo administrador) ---------- */
+let dbCitasDeleteDay = localISO();
+let dbCitasConfirmDay = false;
+let dbCitasDeleteMonth = localISO().slice(0,7);
+let dbCitasConfirmMonth = false;
+async function eliminarCitasPorDia(){
+  await sb.from('citas').delete().eq('fecha', dbCitasDeleteDay);
+  dbCitasConfirmDay = false;
+  renderDatosFromCache();
+}
+async function eliminarCitasPorMes(){
+  const [y,m] = dbCitasDeleteMonth.split('-').map(Number);
+  const first = `${dbCitasDeleteMonth}-01`;
+  const lastDay = new Date(y, m, 0).getDate();
+  const last = `${dbCitasDeleteMonth}-${String(lastDay).padStart(2,'0')}`;
+  await sb.from('citas').delete().gte('fecha', first).lte('fecha', last);
+  dbCitasConfirmMonth = false;
+  renderDatosFromCache();
+}
+function renderCitasBulkDelete(){
+  return `<div class="section-title">Eliminar citas en bloque</div>
+  <div class="admin-card">
+    <div style="font-family:var(--font-mono); font-size:12px; color:var(--ink-soft); margin-bottom:6px;">Eliminar todas las citas de un día</div>
+    <div class="admin-row">
+      <input type="date" value="${dbCitasDeleteDay}" onchange="dbCitasDeleteDay=this.value; dbCitasConfirmDay=false; renderDatosFromCache();">
+      ${dbCitasConfirmDay
+        ? `<button class="icon-btn danger" onclick="eliminarCitasPorDia()">Confirmar eliminación</button>`
+        : `<button class="icon-btn danger" onclick="dbCitasConfirmDay=true; renderDatosFromCache();">Eliminar día</button>`}
+    </div>
+    <div style="font-family:var(--font-mono); font-size:12px; color:var(--ink-soft); margin:14px 0 6px;">Eliminar todas las citas de un mes</div>
+    <div class="admin-row">
+      <input type="month" value="${dbCitasDeleteMonth}" onchange="dbCitasDeleteMonth=this.value; dbCitasConfirmMonth=false; renderDatosFromCache();">
+      ${dbCitasConfirmMonth
+        ? `<button class="icon-btn danger" onclick="eliminarCitasPorMes()">Confirmar eliminación</button>`
+        : `<button class="icon-btn danger" onclick="dbCitasConfirmMonth=true; renderDatosFromCache();">Eliminar mes</button>`}
+    </div>
+  </div>`;
+}
+
 /* ---------- Mantenimiento de datos (solo administrador) ---------- */
 let dbDays = null;
 let dbExpandedDay = null;
@@ -572,6 +1122,11 @@ function renderDatosFromCache(){
   let html = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
     <span class="live-dot"><span></span>en vivo</span>
     <button class="refresh" onclick="renderDatos()">Actualizar</button></div>`;
+
+  html += renderHorariosEditor();
+  html += renderPinEditor();
+  html += renderCitasBulkDelete();
+
   html += `<div class="step-label">Base de datos - registros por dia</div>`;
 
   if(!dbDays || dbDays.length === 0){
@@ -617,6 +1172,7 @@ function renderDatosFromCache(){
 
 /* ---------- Pantalla de rol ---------- */
 function chooseRole(role){
+  if(role === 'cliente'){ appRole = 'cliente'; setView('reservar'); return; }
   if(role === 'estilista'){
     appRole = 'estilista';
     setView('registro');
@@ -628,7 +1184,7 @@ function chooseRole(role){
 }
 function submitPin(){
   const val = document.getElementById('pinInput').value;
-  const expected = pinTarget === 'administrador' ? PIN_ADMIN : PIN_ENCARGADO;
+  const expected = pinTarget === 'administrador' ? CONFIG.pin_admin : CONFIG.pin_encargado;
   if(val === expected){
     appRole = pinTarget;
     pinTarget = null;
@@ -669,9 +1225,10 @@ function renderRoleScreen(){
   app.innerHTML = `<div class="role-wrap">
     <div class="role-title">Peluqueria</div>
     <div class="role-sub">Selecciona tu tipo de acceso</div>
+    <button class="role-btn" onclick="chooseRole('cliente')">Reservar una cita<span class="sub">Agenda tu cita como cliente</span></button>
     <button class="role-btn" onclick="chooseRole('estilista')">Estilista<span class="sub">Registrar servicios realizados</span></button>
-    <button class="role-btn" onclick="chooseRole('encargado')">Encargado de tienda<span class="sub">Registrar servicios y ver el panel de resultados</span></button>
-    <button class="role-btn" onclick="chooseRole('administrador')">Administrador<span class="sub">Todo lo anterior, mas editar servicios y precios</span></button>
+    <button class="role-btn" onclick="chooseRole('encargado')">Encargado de tienda<span class="sub">Registrar servicios y ver el panel y la agenda</span></button>
+    <button class="role-btn" onclick="chooseRole('administrador')">Administrador<span class="sub">Todo lo anterior, mas editar servicios, horarios y contraseñas</span></button>
   </div>`;
 }
 
@@ -690,6 +1247,20 @@ function setupRealtime(){
         const view = currentView();
         if(view === 'registro') renderRegistro();
         else if(view === 'servicios') renderAdmin();
+        else if(view === 'reservar') renderReservar();
+      });
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'citas' }, () => {
+      const view = currentView();
+      if(view === 'agenda') renderAgenda();
+      else if(view === 'reservar'){ loadCitasCounts(citaForm.fecha).then(c => { citaSlotCounts = c; renderReservar(); }); }
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'horarios' }, () => {
+      loadHorarios().then(() => {
+        const view = currentView();
+        if(view === 'reservar') renderReservar();
+        else if(view === 'agenda') renderAgendaFromCache();
+        else if(view === 'datos') renderDatosFromCache();
       });
     })
     .subscribe();
@@ -700,7 +1271,9 @@ function updateTabs(view){
   const nav = document.getElementById('navTabs');
   const allowed = allowedViews();
   let html = "";
+  if(allowed.includes('reservar')) html += `<button class="${view==='reservar'?'active':''}" onclick="setView('reservar')">Reservar</button>`;
   if(allowed.includes('registro')) html += `<button class="${view==='registro'?'active':''}" onclick="setView('registro')">Registro</button>`;
+  if(allowed.includes('agenda')) html += `<button class="${view==='agenda'?'active':''}" onclick="setView('agenda')">Agenda</button>`;
   if(allowed.includes('panel')) html += `<button class="${view==='panel'?'active':''}" onclick="setView('panel')">Panel</button>`;
   if(allowed.includes('servicios')) html += `<button class="${view==='servicios'?'active':''}" onclick="setView('servicios')">Servicios</button>`;
   if(allowed.includes('datos')) html += `<button class="${view==='datos'?'active':''}" onclick="setView('datos')">Datos</button>`;
@@ -708,7 +1281,11 @@ function updateTabs(view){
   nav.innerHTML = html;
 
   document.getElementById('pageTitle').textContent =
-    view === 'panel' ? 'Panel de Resultados' : view === 'servicios' ? 'Editor de Servicios' : view === 'datos' ? 'Mantenimiento de Datos' : 'Registro de Servicios';
+    view === 'panel' ? 'Panel de Resultados' :
+    view === 'servicios' ? 'Editor de Servicios' :
+    view === 'datos' ? 'Mantenimiento de Datos' :
+    view === 'agenda' ? 'Agenda de Citas' :
+    view === 'reservar' ? 'Reservar Cita' : 'Registro de Servicios';
 }
 
 async function boot(){
@@ -717,6 +1294,7 @@ async function boot(){
     return;
   }
   if(!SERVICES) await loadServices();
+  if(!HORARIOS) await loadHorarios();
   setupRealtime();
 
   let view = currentView();
@@ -740,6 +1318,11 @@ async function boot(){
     renderAdmin();
   } else if(view === 'datos'){
     await renderDatos();
+  } else if(view === 'agenda'){
+    await renderAgenda();
+  } else if(view === 'reservar'){
+    citaSlotCounts = await loadCitasCounts(citaForm.fecha);
+    renderReservar();
   }
 }
 boot();
